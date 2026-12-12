@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Approvals · Range Card Coach</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0c1631">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@600&display=swap">
+<style>
+/* VOICE: a range officer's issue register, plain and exact
+   IDEA: the approval slip a coach signs before a shooter may fire
+   PICTURE: the issued code itself, large on a slip
+   COLOUR and TYPE: Range Card navy + orange; Barlow Condensed + Plex
+   LAYOUT: one column: form, slip, register */
+:root{color-scheme:light dark;--bg:light-dark(#f3f6fc,#0b1120);--sf:light-dark(#fff,#131c31);--ink:light-dark(#111a33,#e7ecf7);--mu:light-dark(#56607a,#9aa6c2);--ln:light-dark(#dbe1ee,#26324d);--ac:light-dark(#e4572e,#ff7a4d);--hd:#0c1631;--ok:light-dark(#15803d,#4ade80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",Arial Narrow,sans-serif;margin:0;line-height:1.05}
+.wrap{max-width:640px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--hd);color:#fff;padding:22px 0 26px}
+header h1{font-size:34px;text-transform:uppercase;letter-spacing:.03em}
+header p{margin:6px 0 0;opacity:.85;font-size:15px}
+main{padding:20px 0 60px;display:flex;flex-direction:column;gap:18px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+label{font-size:14px;font-weight:600}
+input{font:16px "IBM Plex Sans",sans-serif;padding:11px 12px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--ink);width:100%;min-height:44px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:480px){.two{grid-template-columns:1fr}}
+button,a.btn{font:600 15px "IBM Plex Sans",sans-serif;min-height:44px;padding:10px 14px;border-radius:8px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.slip{border:2px dashed var(--ac);border-radius:12px;padding:16px;text-align:center}
+.code{font:600 clamp(38px,11vw,56px)/1 "IBM Plex Mono",monospace;letter-spacing:.18em;margin:6px 0}
+.mu{color:var(--mu);font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1 1 160px}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--ln)}
+li:first-child{border-top:0}
+li b{overflow-wrap:anywhere}
+li code{font:600 15px "IBM Plex Mono",monospace;letter-spacing:.1em}
+li button{min-height:40px;padding:6px 10px;font-size:13px}
+</style>
+<header><div class="wrap"><a href="index.html" style="color:#fff;font-size:15px;text-decoration:none">← Squad</a><h1 style="margin-top:8px">Coach approvals</h1><p>Range Card · 300m Rifle 3P · coach only</p></div></header>
+<main class="wrap">
+  <form class="card" id="f">
+    <h2 style="font-size:22px">Approve a shooter</h2>
+    <p class="mu" style="margin:0">New registrations arrive by email from Tally. You can also see them all in <a href="https://tally.so/forms/o9ARMV/submissions" target="_blank" rel="noopener">Tally registrations</a>. Copy the shooter's details here exactly as registered.</p>
+    <div><label for="nm">Name</label><input id="nm" required autocomplete="off"></div>
+    <div class="two">
+      <div><label for="id">Shooter ID</label><input id="id" required autocomplete="off" autocapitalize="characters"></div>
+      <div><label for="mb">Mobile</label><input id="mb" required type="tel" inputmode="tel" autocomplete="off" placeholder="10 digits"></div>
+    </div>
+    <button class="pri" type="submit">Issue approval code</button>
+    <div id="out" hidden class="slip">
+      <div class="mu" id="who"></div>
+      <div class="code" id="code"></div>
+      <div class="row"><a class="btn pri" id="wa" target="_blank" rel="noopener">Send on WhatsApp</a><button type="button" id="cp">Copy message</button></div>
+      <div class="mu" id="msg" aria-live="polite"></div>
+    </div>
+  </form>
+  <section class="card">
+    <h2 style="font-size:22px">Approved shooters</h2>
+    <ul id="list"></ul>
+    <p class="mu" style="margin:0">The register is kept on this device only. Each code works only with that shooter's ID and mobile. The same details always give the same code, so you can send it again at any time.</p>
+  </section>
+</main>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const normId = v => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const normMob = v => String(v || "").replace(/\D/g, "").slice(-10);
+async function codeFor(id, mob){
+  const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("RC300|be72e4035a5c6022|" + normId(id) + "|" + normMob(mob))));
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c = ""; for (let i = 0; i < 6; i++) c += A[b[i] % 32]; return c;
+}
+const KEY = "rc-approved";
+let reg = []; try { reg = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch(e){}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(reg)); } catch(e){} };
+const message = (n, c) => `Range Card: you are approved, ${n}.\nOpen the app, go to step 2 and enter your approval code: ${c}\nUse the same name, ID and mobile you registered with.\n– K Thilagesh`;
+let current = "";
+function show(n, id, m, c){
+  current = message(n, c);
+  $("#out").hidden = false; $("#who").textContent = `${n} · ID ${id} · ${m}`; $("#code").textContent = c;
+  $("#wa").href = "https://wa.me/91" + normMob(m) + "?text=" + encodeURIComponent(current); $("#msg").textContent = "";
+}
+function draw(){
+  $("#list").innerHTML = reg.length ? reg.map((r,i) => `<li><span><b>${esc(r.n)}</b><br><span class="mu">ID ${esc(r.id)} · ${esc(r.m)} · ${esc(r.d)}</span></span><code>${esc(r.c)}</code><span class="row" style="flex-wrap:nowrap"><button data-s="${i}">Send</button><button data-r="${i}" aria-label="Remove ${esc(r.n)}">Remove</button></span></li>`).join("")
+    : `<li><span class="mu">No shooters approved yet.</span></li>`;
+  document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { const r = reg[+b.dataset.s]; show(r.n, r.id, r.m, r.c); scrollTo({top:0, behavior:"smooth"}); });
+  document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { reg.splice(+b.dataset.r, 1); save(); draw(); });
+}
+$("#f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const n = $("#nm").value.trim(), id = $("#id").value.trim(), m = normMob($("#mb").value);
+  if (!n || !normId(id)) return;
+  if (m.length !== 10) { $("#mb").setCustomValidity("Enter the 10-digit mobile number"); $("#mb").reportValidity(); return; }
+  const c = await codeFor(id, m);
+  const d = new Date().toLocaleDateString(undefined, {day:"2-digit", month:"short", year:"numeric"});
+  reg = reg.filter(r => normId(r.id) !== normId(id)); reg.unshift({n, id, m, c, d}); save(); draw(); show(n, id, m, c);
+  $("#nm").value = ""; $("#id").value = ""; $("#mb").value = "";
+});
+$("#cp").onclick = async () => { try { await navigator.clipboard.writeText(current); $("#msg").textContent = "Message copied."; } catch(e){ $("#msg").textContent = "Copy didn't work here. Use Send on WhatsApp."; } };
+$("#mb").addEventListener("input", () => $("#mb").setCustomValidity(""));
+draw();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body></html>

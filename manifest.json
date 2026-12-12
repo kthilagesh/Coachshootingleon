@@ -1,0 +1,15 @@
+{
+  "name": "Range Card Coach",
+  "short_name": "RC Coach",
+  "description": "Coach app: approve shooters, score targets and keep squad records offline.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c1631",
+  "theme_color": "#0c1631",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

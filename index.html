@@ -1,0 +1,2199 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<meta name="theme-color" content="#0c1631">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="RC Coach">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Range Card Coach</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0}
+img{max-width:100%}
+[hidden]{display:none!important}
+/* Layout: a range scorecard — sticky header, squad list, per-shooter record with K/P/S series grid and trend */
+:root{
+  --bg:#f3f6fc; --surface:#ffffff; --ink:#111a33; --muted:#56607a; --line:#dbe1ee;
+  --accent:#e4572e; --accent-ink:#ffffff; --olive:#15803d; --k:#d97706; --p:#2563eb; --s:#db2777;
+  --good:#15803d; --warn:#b45309; --crit:#c81e1e; --soft:#edf1f9;
+  --hdr1:#0c1631; --hdr2:#1e3a8a; --hdr-ink:#ffffff; --gold:#f59e0b;
+  --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0b1120; --surface:#131c31; --ink:#e7ecf7; --muted:#9aa6c2; --line:#26324d;
+  --accent:#ff7a4d; --accent-ink:#1b0a03; --olive:#4ade80; --k:#fbbf24; --p:#60a5fa; --s:#f472b6;
+  --good:#4ade80; --warn:#fbbf24; --crit:#f87171; --soft:#18233c;
+  --hdr1:#050a18; --hdr2:#172c66; --hdr-ink:#ffffff; --gold:#fbbf24; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0b1120; --surface:#131c31; --ink:#e7ecf7; --muted:#9aa6c2; --line:#26324d;
+  --accent:#ff7a4d; --accent-ink:#1b0a03; --olive:#4ade80; --k:#fbbf24; --p:#60a5fa; --s:#f472b6;
+  --good:#4ade80; --warn:#fbbf24; --crit:#f87171; --soft:#18233c;
+  --hdr1:#050a18; --hdr2:#172c66; --hdr-ink:#ffffff; --gold:#fbbf24; color-scheme:dark}
+
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--ink)}
+.wrap{max-width:760px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--ink);color:var(--bg)}
+header.top .wrap{display:flex;align-items:center;gap:12px;padding-block:10px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer;background:none;border:0;color:inherit;padding:0;text-align:left;font:inherit}
+.brand svg{flex:none}
+.brand b{font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:.04em;text-transform:uppercase;line-height:1}
+.brand small{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.08em;opacity:.7;text-transform:uppercase}
+main.wrap{padding-block:18px 96px;display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{font-family:var(--display);font-weight:700;letter-spacing:.02em;text-wrap:balance;margin:0;line-height:1.05}
+h1{font-size:30px;text-transform:uppercase}
+h2{font-size:20px;text-transform:uppercase;letter-spacing:.05em}
+.label{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+button,.btn{font:600 14px/1 var(--body);border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:11px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:42px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.ghost{background:transparent}
+button.danger{color:var(--crit);border-color:color-mix(in srgb,var(--crit) 40%,var(--line))}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.spacer{flex:1}
+
+.notice{border:1px dashed var(--line);border-radius:10px;padding:14px;background:var(--surface);color:var(--muted)}
+.strip{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
+.strip>div{padding:12px 14px;border-left:1px solid var(--line);min-width:0}
+.strip>div:first-child{border-left:0}
+.strip .v{font-family:var(--mono);font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+
+.list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
+.item{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:14px;border-top:1px solid var(--line);cursor:pointer;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;color:inherit;font:inherit;border-radius:0;min-height:auto}
+.item:first-child{border-top:0}
+.item:hover{background:var(--soft)}
+.item .name{font-weight:600;font-size:16px;min-width:0;overflow-wrap:anywhere}
+.item .sub{grid-column:1;color:var(--muted);font-size:13px;min-width:0}
+.item .score{grid-row:1/3;grid-column:2;text-align:right;align-self:center}
+.item .score b{display:block;font-family:var(--mono);font-size:22px;font-variant-numeric:tabular-nums}
+
+.pos{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:600;padding:2px 6px;border-radius:4px;color:var(--surface)}
+.pos.K{background:var(--k)}.pos.P{background:var(--p)}.pos.S{background:var(--s)}
+.chip{font-family:var(--mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--line);border-radius:999px;padding:2px 8px;color:var(--muted)}
+
+.card{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:14px}
+.posbars{display:grid;gap:10px}
+.posbar{display:grid;grid-template-columns:22px 1fr 56px;gap:10px;align-items:center}
+.posbar .track{height:10px;background:var(--soft);border-radius:5px;overflow:hidden}
+.posbar .fill{height:100%;border-radius:5px}
+.chartbox{overflow-x:auto}
+.chartbox svg{display:block;width:100%;height:auto;min-width:320px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+
+.sess{border-top:1px solid var(--line)}
+.sess:first-child{border-top:0}
+.sess .mini{grid-column:1/-1;display:flex;gap:6px;margin-top:4px}
+.sess .mini img{width:44px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+.sess summary{list-style:none;cursor:pointer;padding:14px;display:grid;grid-template-columns:1fr auto;gap:4px 12px}
+.sess summary::-webkit-details-marker{display:none}
+.sess summary:hover{background:var(--soft)}
+.sess .body{padding:0 14px 16px;display:flex;flex-direction:column;gap:14px}
+.grid-scroll{overflow-x:auto}
+table.series{border-collapse:collapse;width:100%;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:14px}
+table.series th,table.series td{border:1px solid var(--line);padding:7px 8px;text-align:center}
+table.series th{font-size:11px;letter-spacing:.08em;color:var(--muted);font-weight:500}
+table.series td.tot{font-weight:600}
+table.series tr.grand td{font-weight:700;background:var(--soft)}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.thumb{position:relative;aspect-ratio:1;max-width:100%;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--soft);padding:0;cursor:zoom-in}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb .pos{position:absolute;left:6px;top:6px}
+.remark{border-left:3px solid var(--olive);padding:2px 0 2px 10px}
+.thumb .badge{position:absolute;right:5px;bottom:5px;background:var(--ink);color:var(--bg);font:600 12px/1 var(--mono);padding:4px 6px;border-radius:5px}
+.thumb .badge small{font-weight:400;opacity:.7}
+
+/* Phase 2: analyser + pattern */
+:root{--tgt-black:#1c201e;--tgt-paper:#f4f2ea;--tgt-ring-on-black:#d9d5c8;--tgt-ring-on-paper:#3a3f3c}
+.sheet .panel.wide{max-width:980px}
+.hint{font-size:14px;background:var(--soft);border-radius:8px;padding:10px 12px;border-left:3px solid var(--accent)}
+.stage{overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:8px;background:#000;touch-action:manipulation;-webkit-overflow-scrolling:touch}
+.zoomer{position:relative;width:100%}
+.zoomer img{display:block;width:100%;height:auto;max-width:none}
+.zoomer svg{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.msg{font-size:13px;color:var(--muted)}
+.msg.bad{color:var(--crit)}.msg.ok{color:var(--good)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stats>div{background:var(--surface);padding:10px 12px;min-width:0}
+.stats .v{font-family:var(--mono);font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+@media (max-width:480px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+.kv dt{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding-top:2px}
+.kv dd{margin:0;min-width:0}
+.patwrap{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:16px;align-items:start}
+.patwrap svg{width:100%;height:auto;display:block;max-width:300px;border-radius:8px}
+@media (max-width:560px){.patwrap{grid-template-columns:1fr}.patwrap svg{margin:0 auto}}
+td.xmark{color:var(--accent);font-weight:700}
+
+/* Sheet (form overlay) */
+.sheet{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--ink) 55%,transparent);display:flex;align-items:flex-end;justify-content:center}
+.sheet .panel{background:var(--bg);width:100%;max-width:760px;max-height:94%;overflow:auto;border-radius:14px 14px 0 0;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:16px}
+@media (min-width:700px){.sheet{align-items:center}.sheet .panel{border-radius:14px;max-height:90%}}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field label{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+input,select,textarea{font:15px/1.3 var(--body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%;box-sizing:border-box;min-height:42px}
+textarea{min-height:72px;resize:vertical}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fields .full{grid-column:1/-1}
+@media (max-width:480px){.fields{grid-template-columns:1fr}}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;justify-content:center;border-left:1px solid var(--line)}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.scoregrid{display:grid;gap:8px}
+.scoregrid .sr{display:grid;grid-template-columns:28px repeat(var(--n),minmax(0,1fr)) 56px 64px;gap:6px;align-items:center}
+.scoregrid input{text-align:center;font-family:var(--mono);padding:8px 2px}
+.scoregrid .hdr{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:center;letter-spacing:.06em}
+.scoregrid .t{font-family:var(--mono);font-weight:600;text-align:center}
+.grandline{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid var(--ink);padding-top:8px}
+.grandline b{font-family:var(--mono);font-size:26px}
+.err{color:var(--crit);font-size:13px}
+.uploads{display:flex;flex-direction:column;gap:8px}
+.pending{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--surface)}
+.pending img{width:56px;height:56px;object-fit:cover;border-radius:6px}
+.pending select{min-height:36px;padding:6px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:40;font-size:14px}
+.light{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.light img{max-width:100%;max-height:85%;object-fit:contain}
+.light p{color:#fff;margin:0;font-size:14px}
+.confirm{border:1px solid var(--crit);border-radius:8px;padding:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+@media (prefers-reduced-motion:no-preference){.sheet .panel{animation:up .18s ease-out}@keyframes up{from{transform:translateY(16px);opacity:.6}to{transform:none;opacity:1}}}
+
+/* colour + shooting symbols */
+header.top{background:linear-gradient(100deg,var(--hdr1),var(--hdr2));color:var(--hdr-ink);box-shadow:0 2px 0 var(--gold)}
+body::before{background:var(--hdr1)}
+.brand .emblem{flex:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.brand small{opacity:.85}
+.pos{display:inline-flex;align-items:center;gap:3px;color:#fff}
+.pos::before{content:"";width:12px;height:12px;background:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+.pos.K{--ico:url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%23000%22%20stroke-width=%222%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Ccircle%20cx=%228%22%20cy=%226%22%20r=%222.2%22/%3E%3Cpath%20d=%22M8%208.5l1%206.5M9%2015h5.5v7M9%2015l-3.5%207h-2.5M8.5%2010.5l5%200.5M3%2011.5l19-1.6%22/%3E%3C/svg%3E");color:#1f1300}.pos.P{--ico:url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%23000%22%20stroke-width=%222%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Ccircle%20cx=%225%22%20cy=%2213%22%20r=%222.2%22/%3E%3Cpath%20d=%22M7%2015.2l10%202.6M17%2017.8l5%201.2M17%2017.8l4.5-0.6M6.5%2012.5l4.5-1.5M1.5%2011.8l15-3%22/%3E%3C/svg%3E")}.pos.S{--ico:url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%23000%22%20stroke-width=%222%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Ccircle%20cx=%229%22%20cy=%224%22%20r=%222.2%22/%3E%3Cpath%20d=%22M9%206.5v8.5M9%2015l-2.5%207M9%2015l2.5%207M9%208.5l5%201M3%208.8l19-1.6%22/%3E%3C/svg%3E")}
+.hero{position:relative;overflow:hidden;border-radius:14px;padding:18px;color:#fff;background:linear-gradient(120deg,#1e3a8a 0%,#7c3aed 55%,#db2777 100%);display:flex;flex-direction:column;gap:12px}
+.hero::after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;
+  background:radial-gradient(circle,#ef4444 0 6%,transparent 6.5% 15%,rgba(255,255,255,.22) 15.5% 17%,transparent 17.5% 30%,rgba(255,255,255,.18) 30.5% 32%,transparent 32.5% 46%,rgba(255,255,255,.14) 46.5% 48%,transparent 48.5%);pointer-events:none}
+.hero .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.85}
+.hero h1{font-size:34px;color:#fff}
+.hero .positions{display:flex;gap:8px;flex-wrap:wrap}
+.hero .pchip{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:5px 10px 5px 6px;font-size:13px;font-weight:600}
+.hero .pchip .dot{width:24px;height:24px;border-radius:50%;display:grid;place-items:center}
+.hero .pchip .ico{width:16px;height:16px}
+.strip>div{border-top:4px solid var(--line)}
+.strip>div:nth-child(1){border-top-color:var(--k)}.strip>div:nth-child(2){border-top-color:var(--p)}.strip>div:nth-child(3){border-top-color:var(--s)}
+h2::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:2px;background:radial-gradient(circle,var(--accent) 0 30%,transparent 32% 55%,var(--accent) 57%)}
+.hero h1::before,.hero h2::before{display:none}
+button.primary{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 88%,#fff),var(--accent));box-shadow:0 1px 0 rgba(0,0,0,.15)}
+.card{border-top:3px solid color-mix(in srgb,var(--p) 55%,var(--line))}
+.coachcard{align-self:flex-start;max-width:100%;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;position:relative;z-index:1}
+.coachcard .clabel{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;opacity:.8}
+.coachcard .cname{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:.03em;text-transform:uppercase}
+.coachcard .ccreds{display:flex;flex-direction:column;gap:2px;font-size:13px;opacity:.95}
+.coachcard .cbadge{font-weight:600;color:#fde68a}
+.tgtwrap{width:100%;max-width:560px;margin:0 auto}
+.tgtwrap svg{display:block;width:100%;height:auto;border-radius:10px;cursor:crosshair;touch-action:manipulation;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.plots{display:flex;flex-direction:column;gap:6px}
+.plotrow{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-weight:400;text-align:left}
+.plotbtn{align-self:flex-start;border-color:color-mix(in srgb,var(--p) 45%,var(--line));color:var(--p)}
+.goalrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,40%) 64px;gap:10px;align-items:center;font-size:14px}
+.goalrow .track{height:10px;background:var(--soft);border-radius:5px;overflow:hidden}.goalrow .fill{height:100%;border-radius:5px}
+.goalrow .num{text-align:right}
+@media (max-width:480px){.goalrow{grid-template-columns:1fr 64px}.goalrow>span:first-child{grid-column:1/-1}}
+table.squad td,table.squad th{white-space:nowrap}
+table.squad tbody tr:hover{background:var(--soft)}
+.codechip{display:inline-flex;align-items:center;gap:8px;border:1px dashed var(--p);border-radius:8px;padding:4px 8px;font-size:13px}
+.codechip b{font-family:var(--mono);letter-spacing:.15em;font-size:15px}
+.banner{border-radius:10px;padding:12px 14px;background:color-mix(in srgb,var(--warn) 14%,var(--surface));border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px}
+.loupe{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--surface)}
+.loupe canvas{width:150px;height:150px;border-radius:50%;border:3px solid var(--accent);background:#000}
+.nudge{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:4px}
+.nudge button{min-height:44px;padding:0;justify-content:center;font-size:18px}
+.nudge .c{grid-column:2;grid-row:2;font-size:11px}
+.evchip{color:#fff;border:0;background:var(--p)}.evchip.rapid{background:var(--s)}
+.overtime{color:var(--crit);font-weight:700}
+details.more{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)}
+details.more>summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--p);list-style:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:"+ ";font-family:var(--mono)}
+details.more[open]>summary::before{content:"− "}
+details.more>.fields{margin-top:10px}
+.livebar{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.livebar>div{background:var(--surface);padding:8px 10px;min-width:0}
+.livebar .v{font-family:var(--mono);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.livebar .v small{font-size:12px;font-weight:400;color:var(--muted)}
+.lastshot{font-size:14px;border-left:3px solid #ef4444;padding:4px 0 4px 10px;min-height:1.4em}
+.quick{display:grid;grid-template-columns:96px 1fr;gap:14px;align-items:center;text-align:left;width:100%;padding:14px;border-radius:14px;border:2px solid var(--p);background:var(--surface);min-height:auto}
+.quick svg{width:96px;height:96px}
+.quick b{font-family:var(--display);font-size:22px;letter-spacing:.03em;text-transform:uppercase;display:block}
+a.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+/* Phase 1: log flow, tabs, presets */
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:72px;text-align:left;border-radius:12px;padding:12px;background:var(--surface)}
+.tile b{font-size:15px}.tile span{font-size:13px;color:var(--muted);font-weight:400}
+.tile[aria-pressed="true"]{border:2px solid var(--accent);padding:11px;background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
+.tile.dashed{border-style:dashed}
+.flabel{font-size:14px;font-weight:600;margin-bottom:6px}
+.rowbtn{width:100%;justify-content:space-between;text-align:left;min-height:56px;border-radius:12px;background:var(--surface);font-weight:400}
+.rowbtn small{display:block;font-size:12px;color:var(--muted)}
+@media (max-width:420px){.brand small{display:none}header.top .wrap{gap:8px}header.top .btn,header.top button.primary{padding:10px 11px}}
+button.big,a.big{min-height:56px;font-size:18px;font-weight:700;justify-content:center;border-radius:14px;width:100%}
+.sheet .panel.flow{max-width:560px;height:100%;max-height:100%;border-radius:0;gap:14px}
+@media (min-width:700px){.sheet .panel.flow{height:auto;max-height:94%;border-radius:14px}}
+.posstrip{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:8px}
+.posstrip button{flex-direction:column;gap:0;min-height:52px;border-radius:12px;background:var(--surface);justify-content:center}
+.posstrip button small{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.posstrip button[aria-pressed="true"]{border:2px solid var(--accent)}
+.serchips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.serchips button{min-width:58px;flex:none;flex-direction:column;gap:0;min-height:48px;border-radius:10px;font-family:var(--mono);background:var(--surface);justify-content:center}
+.serchips button small{font-family:var(--body);font-size:11px;color:var(--muted)}
+.serchips button[aria-pressed="true"]{border:2px solid var(--accent)}
+.bigval{display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 16px}
+.bigval .n{font-family:var(--mono);font-weight:600;font-size:52px;line-height:1.05}
+.bigval .n .cur{color:var(--accent);font-weight:400}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{min-height:40px;min-width:40px;padding:0;justify-content:center;font-size:18px}
+.keypad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:var(--soft);padding:10px;border-radius:14px}
+.keypad button{min-height:58px;justify-content:center;font:600 26px var(--mono);border:0;background:var(--surface);color:var(--ink)}
+.keypad button.fn{font:600 18px var(--body);background:color-mix(in srgb,var(--line) 70%,var(--surface))}
+.keypad button.go{background:var(--accent);color:var(--accent-ink);font:700 18px var(--body)}
+.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.acts>*{min-height:48px;justify-content:center;font-weight:600}
+label.btn{cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:36px;padding:0 12px;border-radius:18px;font-weight:500;font-size:13px;background:var(--surface)}
+.chips button[aria-pressed="true"]{border-color:var(--good);color:var(--good)}
+.reviewq textarea{font-size:16px}
+#tabbar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px max(8px,env(safe-area-inset-left,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-right,0px))}
+#tabbar[hidden]{display:none!important}
+#tabbar button{flex-direction:column;gap:2px;border:0;background:transparent;min-height:52px;font-size:12px;font-weight:600;color:var(--muted);justify-content:center}
+#tabbar button svg{width:22px;height:22px}
+#tabbar button[aria-current="page"]{color:var(--accent)}
+#tabbar .logtab{color:var(--accent-ink);background:var(--accent);border-radius:12px}
+.filechip{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--surface);font-size:14px}
+.filechip select{min-height:36px;padding:4px 6px;width:auto}
+.srcchip{color:var(--p);border-color:var(--p)}
+
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <button class="brand" id="homeBtn" aria-label="Back to squad">
+      <svg class="emblem" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#fff"/><circle cx="18" cy="18" r="14" fill="none" stroke="#f59e0b" stroke-width="2.5"/><circle cx="18" cy="18" r="10.5" fill="#111827"/><circle cx="18" cy="18" r="7" fill="none" stroke="#3b82f6" stroke-width="2"/><circle cx="18" cy="18" r="3.6" fill="none" stroke="#ec4899" stroke-width="2"/><circle cx="18" cy="18" r="1.4" fill="#ef4444"/><path d="M18 0v7M18 29v7M0 18h7M29 18h7" stroke="#ef4444" stroke-width="2"/></svg>
+      <span><b>Range Card</b><small>Rifle · 10m · 50m · 300m</small></span>
+    </button>
+    <a class="btn" id="apprLink" href="approvals.html" hidden style="text-decoration:none">Approvals</a>
+    <button class="primary" id="logBtn">+ Session</button>
+  </div>
+</header>
+
+<div style="background:#f59e0b;color:#1f1300;text-align:center;font:700 13px/1.3 var(--body);padding:6px max(16px,env(safe-area-inset-right,0px)) 6px max(16px,env(safe-area-inset-left,0px));letter-spacing:.04em" id="modeBanner">TEST VERSION · sessions you submit do reach the coach</div>
+<main class="wrap" id="view">
+  <div class="notice">Loading records…</div>
+</main>
+
+<div id="sheetRoot"></div>
+<nav id="tabbar" hidden aria-label="Sections"></nav>
+
+<script>
+const MODE = "coach";
+const POS = [["K","Kneeling","--k"],["P","Prone","--p"],["S","Standing","--s"]];
+const FORMATS = {"3x40":{series:4,perPos:40,label:"3×40 · 120 shots"},"3x20":{series:2,perPos:20,label:"3×20 · 60 shots"}};
+const SPR = [3,5,10,20];
+const EVENTS = {slow:"3P Slow Event", rapid:"3P Military Rapid Event"};
+const evOf = s => s?.event === "rapid" ? "rapid" : "slow";
+const evShort = s => evOf(s) === "rapid" ? "Mil Rapid" : "Slow";
+
+const sprOf = s => SPR.includes(Number(s?.spr)) ? Number(s.spr) : 10;
+const seriesN = s => Math.max(1, Math.ceil(perPosOf(s) / sprOf(s)));
+const state = {db:null, assets:null, user:null, ready:false, shooters:[], sessions:[], err:""};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,"0")).join("");
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+const fmtDate = d => { try { return new Date(d+"T00:00:00").toLocaleDateString(undefined,{day:"2-digit",month:"short",year:"numeric"}); } catch(e){ return d; } };
+const imgSrc = id => blobUrls.get(id) || "";
+
+function toast(msg, ms=2200){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),ms); }
+
+/* ---- scoring ---- */
+function calc(s){
+  const n = seriesN(s), spr = sprOf(s);
+  const out = {n, pos:{}, total:0, shots:0, x:0}, PK = posOf(s).map(q => q[0]);
+  for (const [k] of POS){
+    const arr = PK.includes(k) ? (s.series?.[k]||[]).slice(0,n) : [];
+    const filled = arr.filter(v => v !== null && v !== "" && !isNaN(v)).map(Number);
+    const t = filled.reduce((a,b)=>a+b,0);
+    const xx = PK.includes(k) ? Number(s.x?.[k]||0) : 0;
+    out.pos[k] = {total:Math.round(t*10)/10, shots:filled.length*spr, avg: filled.length ? t/(filled.length*spr) : null, x: xx};
+    out.total += t; out.shots += filled.length*spr; out.x += xx;
+  }
+  out.total = Math.round(out.total*10)/10;
+  out.max = n*PK.length*spr*10;
+  out.avg = out.shots ? out.total/out.shots : null;
+  return out;
+}
+const sessionsFor = id => state.sessions.filter(s=>s.shooterId===id).sort((a,b)=> (b.date||"").localeCompare(a.date||"") || (b.createdAt||0)-(a.createdAt||0));
+const shooterById = id => state.shooters.find(s=>s.id===id);
+const shooterLabel = sh => sh ? (sh.name || "Unnamed") : "Unknown shooter";
+
+/* ---- routing ---- */
+const me = () => state.shooters.find(s => s.approved) || null;
+function route(){
+  if (!state.ready) { drawTabbar(false); return renderSquad(); }
+  if (MODE === "coach") { drawTabbar(false); const h = location.hash.slice(1); if (h.startsWith("shooter-")) renderShooter(h.slice(8)); else renderSquad(); return; }
+  const m = me();
+  if (!m) { drawTabbar(false); return renderJoin(); }
+  drawTabbar(true); renderShooter(m.id);
+}
+const REG_FORM = "https://tally.so/r/o9ARMV";
+const normMob = v => String(v || "").replace(/\D/g, "").slice(-10);
+function renderJoin(){
+  const v = $("#view"); let pd = {};
+  try { pd = JSON.parse(localStorage.getItem("rc-pending") || "{}"); } catch(e){}
+  v.innerHTML = `
+    <div class="card">
+      <div class="label">Range Card · 300m Rifle 3P</div>
+      <h1>Join the squad</h1>
+      <p class="muted" style="margin:0">Register once. Your coach approves you and sends your approval code to your mobile on WhatsApp. Your record is kept on this phone only: no other shooter can see it.</p>
+    </div>
+    <form class="card" id="regF">
+      <h2>1 · Register</h2>
+      <div class="fields">
+        <div class="field full"><label for="j-name">Full name *</label><input id="j-name" required autocomplete="name" value="${esc(pd.name)}"></div>
+        <div class="field"><label for="j-id">Shooter ID *</label><input id="j-id" required autocapitalize="characters" value="${esc(pd.id)}"></div>
+        <div class="field"><label for="j-mob">Mobile (WhatsApp) *</label><input id="j-mob" required type="tel" inputmode="tel" autocomplete="tel" placeholder="10-digit number" value="${esc(pd.mob)}"></div>
+      </div>
+      <div class="row"><button class="primary" type="submit">Continue</button></div>
+      <div id="regOut"></div>
+    </form>
+    <form class="card" id="codeF">
+      <h2>2 · Enter approval code</h2>
+      <p class="muted" style="margin:0;font-size:14px">Your coach sends this after approving you. Use the same name, ID and mobile as in step 1.</p>
+      <div class="field"><label for="j-code">Approval code *</label><input id="j-code" required autocapitalize="characters" autocomplete="off" placeholder="e.g. K7Q2MX"></div>
+      <div class="row"><button class="primary" type="submit">Open my record</button></div>
+      <div class="err" id="codeErr" aria-live="polite"></div>
+    </form>`;
+  const vals = () => ({name: $("#j-name").value.trim(), id: $("#j-id").value.trim(), mob: $("#j-mob").value.trim()});
+  $("#regF").onsubmit = e => {
+    e.preventDefault(); const d = vals();
+    if (normMob(d.mob).length !== 10) { $("#regOut").innerHTML = `<div class="err">Enter a 10-digit mobile number.</div>`; return; }
+    try { localStorage.setItem("rc-pending", JSON.stringify(d)); } catch(e){}
+    const url = REG_FORM + "?rname=" + encodeURIComponent(d.name) + "&rid=" + encodeURIComponent(d.id) + "&rmobile=" + encodeURIComponent("+91" + normMob(d.mob));
+    $("#regOut").innerHTML = `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener" style="justify-content:center;text-decoration:none;min-height:52px;font-size:17px">Send registration to coach</a><p class="msg" style="margin:8px 0 0">Tap it, check your details, then tap <b>Submit registration</b>. Come back here when your code arrives.</p>`;
+  };
+  $("#codeF").onsubmit = async e => {
+    e.preventDefault(); const d = vals(), code = $("#j-code").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const err = $("#codeErr"); err.textContent = "";
+    if (!d.name || !normId(d.id) || normMob(d.mob).length !== 10) { err.textContent = "Fill in your name, ID and mobile in step 1 first."; return; }
+    let ok = false; try { ok = code === await codeFor(d.id, d.mob); } catch(x){}
+    if (!ok) { err.textContent = "This code doesn't match your ID and mobile. Check them, or ask your coach."; return; }
+    try {
+      await state.db.collection("shooters").doc(uid()).set({name: d.name, serviceNo: d.id, mobile: normMob(d.mob), coachCode: code, approved: true, rifle: "", notes: "", goalAvg: null, goalGroup: null, createdAt: Date.now(), updatedAt: Date.now()});
+      try { localStorage.removeItem("rc-pending"); } catch(x){}
+      toast("Approved. Welcome, " + d.name);
+    } catch(x){ err.textContent = "Couldn't save on this phone: " + (x.message || x); }
+  };
+}
+window.addEventListener("hashchange", route);
+$("#homeBtn").onclick = () => { flowResume = null; $("#sheetRoot").innerHTML = ""; if (MODE === "coach") location.hash = "squad"; else uiTab = "today"; route(); };
+$("#logBtn").onclick = () => { const h = location.hash.slice(1); openLogFlow(MODE === "coach" && h.startsWith("shooter-") ? h.slice(8) : null); };
+
+/* ---- squad view ---- */
+function renderSquad(){
+  const v = $("#view");
+  if (!state.ready){ v.innerHTML = `<div class="notice">${esc(state.err || "Loading records…")}</div>`; return; }
+  const month = today().slice(0,7);
+  const thisMonth = state.sessions.filter(s => (s.date||"").startsWith(month)).length;
+  const photos = state.sessions.reduce((a,s)=>a+(s.photos?.length||0),0);
+  const shooters = [...state.shooters].sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+  let rows = shooters.map(sh => {
+    const ss = sessionsFor(sh.id); const last = ss[0]; const lc = last ? calc(last) : null;
+    const best = ss.reduce((m,s)=>{const c=calc(s); return c.avg!==null && (m===null || c.avg>m.avg) ? c : m;}, null);
+    return `<button class="item" data-go="${esc(sh.id)}">
+      <span class="name">${esc(shooterLabel(sh))}</span>
+      <span class="score">${lc ? `<b>${fmtNum(lc.total)}</b><span class="label">last · of ${lc.max}</span>` : `<span class="label">No sessions</span>`}</span>
+      <span class="sub">${sh.approved ? "" : `<b style="color:var(--warn)">Awaiting approval</b> · `}${sh.serviceNo ? "ID " + esc(sh.serviceNo) : "No ID"} · ${ss.length} session${ss.length===1?"":"s"}${best ? ` · best avg <span class="num">${best.avg.toFixed(2)}</span>/shot` : ""}</span>
+    </button>`;
+  }).join("");
+  v.innerHTML = `
+    <div class="hero">
+      <div class="eyebrow">${MODE === "coach" ? "Coach app" : "Shooter app"} · Rifle 10m · 50m · 300m</div>
+      <h1>Squad</h1>
+      <div class="coachcard">
+        <div class="clabel">Coach</div>
+        <div class="cname">K Thilagesh</div>
+        <div class="ccreds">
+          <span class="cbadge">ISSF Certified Shooting Sports Coach · Class C &amp; D · Rifle</span>
+        </div>
+      </div>
+      <div style="font-size:14px;opacity:.9;max-width:52ch">${MODE === "coach" ? "Your squad record: shooter submissions arrive here, and you can log sessions for any shooter." : "Log every session, score your targets and submit them to your coach."}</div>
+      <div class="positions"><span class="pchip"><span class="dot" style="background:#f59e0b;color:#1f1300"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="6" r="2.2"/><path d="M8 8.5l1 6.5M9 15h5.5v7M9 15l-3.5 7h-2.5M8.5 10.5l5 0.5M3 11.5l19-1.6"/></svg></span>Kneeling</span><span class="pchip"><span class="dot" style="background:#3b82f6;color:#fff"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="13" r="2.2"/><path d="M7 15.2l10 2.6M17 17.8l5 1.2M17 17.8l4.5-0.6M6.5 12.5l4.5-1.5M1.5 11.8l15-3"/></svg></span>Prone</span><span class="pchip"><span class="dot" style="background:#ec4899;color:#fff"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="4" r="2.2"/><path d="M9 6.5v8.5M9 15l-2.5 7M9 15l2.5 7M9 8.5l5 1M3 8.8l19-1.6"/></svg></span>Standing</span></div>
+    </div>
+    <div class="row"><span class="spacer"></span><button id="addShooter">+ Shooter</button></div>
+    <div class="strip">
+      <div><div class="label">Shooters</div><div class="v">${state.shooters.length}</div></div>
+      <div><div class="label">Sessions this month</div><div class="v">${thisMonth}</div></div>
+      <div><div class="label">Target photos</div><div class="v">${photos}</div></div>
+    </div>
+    ${MODE === "coach" ? syncCard() : unsentBanner()}
+    ${shooters.length ? `<div class="list">${rows}</div>` : `
+      <div class="card">
+        <h2>Start the record</h2>
+        <p class="muted" style="margin:0">Add each shooter once. Then log every 300m 3P session against them: series scores for kneeling, prone and standing, inner tens, conditions, coach remarks and a photo of each target card. Scores, trends and photos build up shooter-wise.</p>
+        <div><button class="primary" id="addFirst">Add first shooter</button></div>
+      </div>`}
+    ${state.shooters.length ? `<button class="quick" id="quickPlot">${quickTarget()}<span><b>Plot shots now</b><span class="muted" style="font-size:14px">Tap where each shot hit on the target. Score and group size work out as you go.</span></span></button>` : ""}
+    <div class="card" style="gap:8px">
+      ${MODE === "coach" ? `<h2 style="font-size:17px">Install</h2><p style="margin:0;font-size:14px">Add Range Card Coach to your home screen so it opens like an app and works offline.</p>` : `<h2 style="font-size:17px">How to send your scores</h2>
+      <p style="margin:0;font-size:14px">Open a session, tap <b>Submit to coach</b>, then tap <b>Submit to coach</b> again on the form. That's all. Your coach gets it automatically.</p>`}
+      <div class="row"><button id="instBtn" class="primary" hidden>Install app</button></div>
+    </div>
+    <details class="more"><summary>More: export, emergency backup</summary>
+      <div style="display:flex;flex-direction:column;gap:10px;padding-top:10px">
+        <p class="muted" style="margin:0;font-size:13px">Only needed if you change phones or your coach asks for a file. Sessions you've submitted are already safe with your coach.</p>
+        <div class="row"><button id="bkOut">Emergency backup</button><label class="btn" for="bkIn">Restore</label><input id="bkIn" type="file" accept="application/json,.json" hidden><button id="csvBtn">Export CSV</button></div>
+      </div>
+    </details>`;
+  v.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { location.hash = "shooter-" + b.dataset.go; });
+  const a = $("#addShooter"); if (a) a.onclick = () => openShooterForm();
+  const f = $("#addFirst"); if (f) f.onclick = () => openShooterForm();
+  wireBackup();
+  const qp = $("#quickPlot"); if (qp) qp.onclick = () => quickPlot();
+  wireCsv();
+  const sn = $("#syncNow"); if (sn) sn.onclick = () => syncFromTally(true);
+  const sset = $("#syncSet"); if (sset) sset.onclick = openSyncSettings;
+  const bb = $("#bkNow"); if (bb) bb.onclick = exportBackup;
+}
+
+/* ---- shooter view ---- */
+function renderShooter(id){
+  const v = $("#view");
+  if (!state.ready){ v.innerHTML = `<div class="notice">${esc(state.err || "Loading records…")}</div>`; return; }
+  const sh = shooterById(id);
+  if (!sh){ v.innerHTML = `<div class="notice">This shooter isn't in the record. <button id="back">Back to squad</button></div>`; $("#back").onclick=()=>{location.hash="squad"}; return; }
+  const all = sessionsFor(id);
+  const discs = [...new Set(all.map(discKey))];
+  if (!recDisc || !discs.includes(recDisc)) recDisc = all.length ? discKey(all[0]) : null;
+  const ss = recDisc ? all.filter(s => discKey(s) === recDisc) : [];
+  const tab = MODE === "coach" ? "records" : uiTab;
+  if (ss.length) useGeom(ss[0]);
+  const scored = ss.filter(s => !isGroup(s));
+  const calcs = scored.map(calc);
+  const PL = ss.length ? posOf(ss[0]) : POS;
+  const posAvg = {}; for (const [k] of POS){ let t=0,n=0; calcs.forEach(c=>{ if(c.pos[k].shots){t+=c.pos[k].total;n+=c.pos[k].shots;} }); posAvg[k] = n ? t/n : null; }
+  const best = calcs.reduce((m,c)=>c.avg!==null && (m===null||c.avg>m.avg)?c:m,null);
+  const lastS = all[0], lastC = lastS ? calc(lastS) : null;
+  const totalOf = s => isGroup(s) ? (bestGroupCm([s]) ? bestGroupCm([s]).toFixed(1) + " cm" : "—") : fmtNum(calc(s).total);
+
+  const head = `${MODE === "coach" ? `<div class="row"><button class="ghost" id="back">← Squad</button></div>` : ""}
+    <div class="row" style="align-items:flex-end">
+      <div style="min-width:0;flex:1"><div class="label">${sh.serviceNo ? "ID " + esc(sh.serviceNo) : "Shooter"}${MODE === "coach" && sh.fromShooter ? " · from shooter app" : ""}</div><h1>${esc(shooterLabel(sh))}</h1>
+        <div class="muted" style="font-size:13px">${esc(rifleLine(sh))}</div></div>
+      ${MODE === "coach" || tab === "me" ? `<button id="editSh">Edit</button>` : ""}
+    </div>`;
+  const discSeg = discs.length > 1 ? `<div class="seg" id="discSeg" style="overflow-x:auto">${discs.map(k => `<button type="button" data-d="${k}" aria-pressed="${k===recDisc}" style="white-space:nowrap;padding:10px 8px">${DISC[k].short}</button>`).join("")}</div>` : "";
+  const strip = `<div class="strip">
+      <div><div class="label">Sessions</div><div class="v">${all.length}</div></div>
+      <div><div class="label">Last ${lastS && isGroup(lastS) ? "best group" : "total"}</div><div class="v">${lastS ? totalOf(lastS) : "—"}</div><div class="label">${lastS && !isGroup(lastS) ? "of " + lastC.max : ""}</div></div>
+      <div><div class="label">Best avg/shot</div><div class="v">${best ? best.avg.toFixed(2) : "—"}</div><div class="label">${recDisc ? esc(DISC[recDisc].short) : ""}</div></div>
+    </div>`;
+  const posCard = calcs.length ? `
+    <div class="card">
+      <div class="row"><h2>By position</h2><span class="spacer"></span><span class="label">avg per shot · ${esc(DISC[recDisc].short)}</span></div>
+      <div class="posbars">${PL.map(([k,name,c]) => `
+        <div class="posbar"><span class="pos ${k}" title="${name}">${k}</span>
+          <div class="track"><div class="fill" style="width:${posAvg[k]===null?0:Math.max(0,(posAvg[k]-7)/3*100)}%;background:var(${c})"></div></div>
+          <span class="num" style="text-align:right">${posAvg[k]===null?"—":posAvg[k].toFixed(2)}</span></div>`).join("")}
+      </div>
+      <p class="label" style="margin:0">Bar scale 7.0 – 10.0${PL.length > 1 ? " · " + weakest(posAvg) : ""}</p>
+    </div>
+    <div class="card">
+      <div class="row"><h2>Trend</h2><span class="spacer"></span><span class="label">avg per shot · last ${Math.min(calcs.length,15)}</span></div>
+      <div class="chartbox">${trendChart(scored.slice(0,15).reverse())}</div>
+      <div class="legend">${PL.map(([k,n,c])=>`<span><i style="background:var(${c})"></i>${n}</span>`).join("")}<span><i style="background:var(--ink);height:2px"></i>Overall</span></div>
+    </div>` : "";
+  const sessionsHtml = `<div class="row"><h2>Sessions</h2><span class="spacer"></span><button id="logHere">+ Log session</button></div>
+    ${ss.length ? `<div class="list" id="sessList">${ss.map(sessionBlock).join("")}</div>` :
+      `<div class="notice">No sessions yet. Tap <b>Log</b> to record the first one.</div>`}`;
+
+  let body = "";
+  if (tab === "today") {
+    const rv = lastS?.review, unsent = lastS && (!lastS.sentAt || (lastS.updatedAt||0) > lastS.sentAt + 5000);
+    body = strip + unsentBanner() + backupBanner() +
+      (lastS ? `<div class="card" style="gap:10px">
+          <div class="row"><h2>Last session</h2><span class="spacer"></span><span class="label">${esc(fmtDate(lastS.date))}</span></div>
+          <div class="row"><b style="flex:1;min-width:0">${esc(discLabel(lastS))} · ${esc(kindLabel(lastS.kind))}</b><span class="num" style="font-size:22px;font-weight:600">${totalOf(lastS)}${isGroup(lastS) ? "" : `<span class="muted" style="font-size:13px">/${lastC.max}</span>`}</span></div>
+          ${rv && rv.action ? `<div class="remark"><div class="label">Next action</div>${esc(rv.action)}</div>` : ""}
+          <div class="row"><button id="openLast">Open in Records</button><button data-resume="${esc(lastS.id)}">Continue entry</button>${unsent ? `<button class="primary" data-send="${esc(lastS.id)}">Submit to coach</button>` : `<span class="chip" style="color:var(--good);border-color:var(--good)">Sent</span>`}</div>
+        </div>`
+       : `<div class="card"><h2>Welcome${sh.name ? ", " + esc(sh.name) : ""}</h2><p class="muted" style="margin:0">Log your first session: pick the event, enter each series, score your target cards, review and submit to your coach.</p></div>`) +
+      goalsCard(sh, scored) +
+      `<button class="primary big" id="bigLog">+ Log a session</button>
+       <button class="quick" id="quickHere">${quickTarget()}<span><b>Plot shots now</b><span class="muted" style="font-size:14px">Tap where each shot hit on the target. Score and group size work out as you go.</span></span></button>`;
+  } else if (tab === "records") {
+    body = discSeg + strip + posCard + goalsCard(sh, scored) + galleryCard(ss) + patternCard(ss) + shotOrderCard(ss) +
+      (sh.notes ? `<div class="remark"><div class="label">Coach notes</div>${esc(sh.notes)}</div>` : "") + sessionsHtml;
+  } else {
+    const clickTxt = Number(sh.clickMm) > 0 && Number(sh.clickDist) > 0 ? `${esc(sh.clickMm)} mm at ${esc(sh.clickDist)} m` : "Not set · add it to see corrections in clicks";
+    body = `<div class="card" style="gap:10px"><h2>Profile</h2>
+        <dl class="kv"><dt>Name</dt><dd>${esc(sh.name)}</dd><dt>ID</dt><dd>${esc(sh.serviceNo || "—")}</dd><dt>Mobile</dt><dd>${esc(sh.mobile || "—")}</dd>
+          <dt>Rifle</dt><dd>${esc(sh.rifle || "—")}</dd><dt>Sight click</dt><dd>${clickTxt}</dd>
+          <dt>Goals</dt><dd>${sh.goalAvg ? "Average " + esc(sh.goalAvg) + " per shot" : "—"}${sh.goalGroup ? " · group " + esc(sh.goalGroup) + " cm" : ""}</dd>
+          <dt>Status</dt><dd>${sh.approved ? "Approved by your coach" : "Waiting for approval"}</dd></dl>
+        <div class="row"><button class="primary" id="editSh2">Edit rifle, sight and goals</button></div></div>
+      ${sh.notes ? `<div class="remark"><div class="label">Coach notes</div>${esc(sh.notes)}</div>` : ""}
+      <div class="card" style="gap:8px"><h2 style="font-size:17px">How to send your scores</h2>
+        <p style="margin:0;font-size:14px">After each session tap <b>Submit to coach</b>, then <b>Submit</b> on the form. Your coach gets it automatically.</p>
+        <div class="row"><button id="instBtn" class="primary" hidden>Install app</button></div></div>
+      <div class="card" style="gap:10px"><h2 style="font-size:17px">Keep your record safe</h2>
+        <p class="muted" style="margin:0;font-size:14px">Your record is only on this phone. Make a backup now and then and keep the file somewhere safe.</p>
+        <div class="row"><button id="bkOut">Back up now</button><label class="btn" for="bkIn">Restore</label><input id="bkIn" type="file" accept="application/json,.json" hidden><button id="csvBtn">Export CSV</button></div></div>`;
+  }
+  v.innerHTML = head + body;
+
+  const on = (q, fn) => { const el = $(q); if (el) el.onclick = fn; };
+  on("#back", () => { location.hash = "squad"; });
+  on("#editSh", () => openShooterForm(sh));
+  on("#editSh2", () => openShooterForm(sh));
+  on("#logHere", () => openLogFlow(id));
+  on("#bigLog", () => openLogFlow(id));
+  on("#quickHere", () => quickPlot(id));
+  on("#openLast", () => { recDisc = discKey(lastS); uiTab = "records"; route(); window.scrollTo(0,0); });
+  on("#bkNow", exportBackup);
+  wireBackup(); wireCsv();
+  v.querySelectorAll("#discSeg button").forEach(b => b.onclick = () => { recDisc = b.dataset.d; patFilter = "all"; renderShooter(id); });
+  v.querySelectorAll("[data-resume]").forEach(b => b.onclick = () => openFlowStep({sid: b.dataset.resume, step: 2}));
+  v.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => openSessionForm(state.sessions.find(s=>s.id===b.dataset.edit)));
+  v.querySelectorAll("[data-del]").forEach(b => b.onclick = () => askDeleteSession(b));
+  v.querySelectorAll("[data-plot]").forEach(b => b.onclick = () => openPlotter(b.dataset.plot, b.dataset.pp, b.dataset.ps !== undefined ? +b.dataset.ps : undefined));
+  v.querySelectorAll("[data-send]").forEach(b => b.onclick = () => submitToCoach(b.dataset.send));
+  v.querySelectorAll("[data-an]").forEach(b => b.onclick = (e) => { e.preventDefault(); openAnalyser(b.dataset.an, +b.dataset.i); });
+  v.querySelectorAll("#patSeg button").forEach(b => b.onclick = () => { patFilter = b.dataset.p; renderShooter(id); });
+  v.querySelectorAll("#patView button").forEach(b => b.onclick = () => { patView = b.dataset.v; renderShooter(id); });
+  if (tab === "records" && ss.length) useGeom(ss[0]);
+}
+
+function weakest(pa){
+  const valid = POS.filter(([k])=>pa[k]!==null); if (valid.length<2) return "log more positions to compare";
+  const w = valid.reduce((m,p)=> pa[p[0]]<pa[m[0]]?p:m); return `weakest: ${w[1].toLowerCase()}`;
+}
+function sessionBlock(s, idx){
+  useGeom(s);
+  const c = calc(s); const n = c.n;
+  const head = Array.from({length:n},(_,i)=>`<th>S${i+1}</th>`).join("");
+  const rows = posOf(s).map(([k,name])=>{
+    const arr = s.series?.[k]||[];
+    return `<tr><td><span class="pos ${k}" title="${name}">${k}</span></td>${Array.from({length:n},(_,i)=>`<td>${arr[i]??"—"}</td>`).join("")}<td class="tot">${fmtNum(c.pos[k].total)}</td><td>${c.pos[k].x||0}</td></tr>`;
+  }).join("");
+  const photos = (s.photos||[]).map((p,i)=>{
+    const st = p.an?.ppm && p.an.shots?.length ? stats(anToMm(p.an)) : null;
+    return `<button class="thumb" data-an="${esc(s.id)}" data-i="${i}" aria-label="Analyse target photo">
+      <img src="${imgSrc(esc(p.id))}" alt="Target card" loading="lazy">${p.pos && p.pos!=="-" ? `<span class="pos ${esc(p.pos)}">${esc(p.pos)}</span>`:""}
+      <span class="badge">${st ? `${st.total}<small>/${st.n*10}</small>` : "Analyse"}</span></button>`;
+  }).join("");
+  const grp = POS.filter(([k]) => s.group?.[k]).map(([k,nm]) => `<span class="pos ${k}">${k}</span> <b class="num">${s.group[k]} cm</b>`).join(" &nbsp; ");
+  const cond = [evOf(s) === "rapid" && s.timeLimit ? `Time limit ${s.timeLimit} s per series` : "", s.range, s.wind && "Wind "+s.wind, s.light && "Light "+s.light, s.temp && s.temp].filter(Boolean).join(" · ");
+  return `<details class="sess" ${idx===0?"open":""}>
+    <summary>
+      <span><b>${esc(fmtDate(s.date))}</b> <span class="chip">${esc(discLabel(s))}</span>${discKey(s) === "300-3p" && evOf(s) === "rapid" ? ` <span class="chip evchip rapid">Mil Rapid</span>` : ""} <span class="chip">${esc(kindLabel(s.kind))}</span>${sprOf(s)!==10 ? ` <span class="chip">${sprOf(s)}-shot series</span>` : ""}${MODE === "coach" ? (s.source?.kind === "shooter" ? ` <span class="chip srcchip">From shooter${s.source.verified ? " ✓" : ""}</span>` : "") : (s.sentAt && (s.updatedAt||0) <= s.sentAt + 5000 ? ` <span class="chip" style="color:var(--good);border-color:var(--good)">Sent</span>` : ` <span class="chip" style="color:var(--warn);border-color:var(--warn)">Not sent</span>`)}</span>
+      <span class="num" style="grid-row:1/3;align-self:center;text-align:right"><b style="font-size:20px">${isGroup(s) ? "—" : fmtNum(c.total)}</b><span class="muted">/${c.max}</span><br><span class="label">${c.x} inner 10s</span></span>
+      <span class="muted num" style="font-size:13px">${isGroup(s) && POS.some(([k]) => s.group?.[k]) ? "Group " + POS.filter(([k]) => s.group?.[k]).map(([k]) => `${k} ${s.group[k]} cm`).join(" · ") : posOf(s).map(([k]) => `${k} ${fmtNum(c.pos[k].total)}`).join(" · ")}${s.photos?.length ? ` · ${s.photos.length} photo${s.photos.length>1?"s":""}`:""}${s.links?.length ? ` · ${s.links.length} photo link${s.links.length>1?"s":""}`:""}</span>
+      ${s.photos?.length ? `<span class="mini">${s.photos.slice(0,6).map(p=>`<img src="${imgSrc(esc(p.id))}" alt="" loading="lazy">`).join("")}</span>` : ""}
+    </summary>
+    <div class="body">
+      <div class="grid-scroll"><table class="series"><thead><tr><th></th>${head}<th>TOTAL</th><th>X</th></tr></thead>
+        <tbody>${rows}<tr class="grand"><td colspan="${n+1}" style="text-align:right">GRAND TOTAL</td><td>${fmtNum(c.total)}</td><td>${c.x}</td></tr></tbody></table></div>
+      ${cond ? `<div class="muted" style="font-size:13px">${esc(cond)}</div>` : ""}
+      ${plotsBlock(s)}
+      ${photos ? `<div class="thumbs">${photos}</div>` : ""}
+      ${grp ? `<div><span class="label">Group size</span><div style="margin-top:4px">${grp}</div></div>` : ""}
+      ${s.coachRemarks ? `<div class="remark"><div class="label">Coach remarks</div>${esc(s.coachRemarks)}</div>` : ""}
+      ${s.review && (s.review.well || s.review.work || s.review.action) ? `<div class="remark" style="border-color:var(--p)"><div class="label">Review</div>${s.review.well ? `<div><b>Went well:</b> ${esc(s.review.well)}</div>` : ""}${s.review.work ? `<div><b>Needs work:</b> ${esc(s.review.work)}</div>` : ""}${s.review.action ? `<div><b>Next action:</b> ${esc(s.review.action)}</div>` : ""}</div>` : ""}
+      ${filesBlock(s, false)}
+      ${s.shooterRemarks ? `<div class="remark" style="border-color:var(--muted)"><div class="label">Shooter's notes</div>${esc(s.shooterRemarks)}</div>` : ""}
+      <div class="row">${MODE === "coach" ? "" : `<button class="primary" data-send="${esc(s.id)}">${s.sentAt ? "Submit again" : "Submit to coach"}</button>`}<button data-resume="${esc(s.id)}">Continue entry</button><button data-edit="${esc(s.id)}">Edit</button><span class="spacer"></span><button class="danger" data-del="${esc(s.id)}">Delete</button></div>
+      ${MODE !== "coach" && s.sentAt ? `<div class="msg">Submit form opened ${esc(new Date(s.sentAt).toLocaleString(undefined,{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}))}. If you didn't tap Submit there, submit again.</div>` : ""}
+    </div></details>`;
+}
+function askDeleteSession(btn){
+  const id = btn.dataset.del; const holder = btn.parentElement;
+  holder.innerHTML = `<div class="confirm"><span>Delete this session and its photos?</span><span class="spacer"></span><button id="cNo">Keep</button><button class="danger" id="cYes">Delete</button></div>`;
+  holder.querySelector("#cNo").onclick = route;
+  holder.querySelector("#cYes").onclick = async () => {
+    const s = state.sessions.find(x=>x.id===id);
+    try {
+      await state.db.collection("sessions").doc(id).delete();
+      if (state.assets) for (const p of (s?.photos||[])) { try { await state.assets.delete(p.id); } catch(e){} }
+      toast("Session deleted");
+    } catch(e){ toast("Couldn't delete: " + (e.message||e.code||"try again")); }
+  };
+}
+
+/* ---- trend chart ---- */
+function trendChart(list){
+  const W=640,H=230,L=40,R=14,T=14,B=34;
+  const pts = list.map(calc);
+  const vals = []; pts.forEach(c=>{ POS.forEach(([k])=>{ if(c.pos[k].avg!==null) vals.push(c.pos[k].avg); }); if(c.avg!==null) vals.push(c.avg); });
+  if (!vals.length) return `<p class="muted">Enter scores to see the trend.</p>`;
+  let lo = Math.floor(Math.min(...vals)*2)/2, hi = Math.min(10, Math.ceil(Math.max(...vals)*2)/2);
+  if (hi-lo < 1) { lo = Math.max(0, hi-1); }
+  const x = i => list.length===1 ? (L+W-R)/2 : L + i*(W-L-R)/(list.length-1);
+  const y = v => T + (hi-v)*(H-T-B)/(hi-lo);
+  const ticks = []; for (let t=lo; t<=hi+1e-9; t+=0.5) ticks.push(+t.toFixed(1));
+  let g = ticks.map(t=>`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)" stroke-width="1"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono,monospace">${t.toFixed(1)}</text>`).join("");
+  const line = (key,color,w) => {
+    const p = pts.map((c,i)=>{ const v = key ? c.pos[key].avg : c.avg; return v===null?null:[x(i),y(v)]; }).filter(Boolean);
+    if (!p.length) return "";
+    const last = p[p.length-1];
+    return `<polyline points="${p.map(q=>q.join(",")).join(" ")}" fill="none" stroke="var(${color})" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`+
+      p.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="${q===last?4:2.5}" fill="var(${color})"/>`).join("");
+  };
+  const step = Math.max(1, Math.ceil(list.length/6));
+  const labels = list.map((s,i)=> (i%step===0 || i===list.length-1) ? `<text x="${x(i)}" y="${H-12}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono,monospace">${esc((s.date||"").slice(5).split("-").reverse().join("/"))}</text>` : "").join("");
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Average score per shot over recent sessions">${g}${line("K","--k",2)}${line("P","--p",2)}${line("S","--s",2)}${line(null,"--ink",2.5)}${labels}</svg>`;
+}
+
+/* ---- sheets ---- */
+function closeSheet(){ $("#sheetRoot").innerHTML = ""; if (flowResume){ const f = flowResume; flowResume = null; return openFlowStep(f); } if (state.ready) route(); }
+function sheet(html){
+  $("#sheetRoot").innerHTML = `<div class="sheet" id="sheetBg"><div class="panel" role="dialog" aria-modal="true">${html}</div></div>`;
+  $("#sheetBg").addEventListener("click", e => { if (e.target.id==="sheetBg" && !$("#sheetRoot .panel.flow")) closeSheet(); });
+  return $("#sheetRoot .panel");
+}
+function lightbox(id, cap){
+  const d = document.createElement("div"); d.className="light";
+  d.innerHTML = `<img src="${imgSrc(esc(id))}" alt="Target card"><p>${esc(cap||"")}</p><button>Close</button>`;
+  d.onclick = () => d.remove(); document.body.appendChild(d);
+}
+
+function openShooterForm(sh){
+  if (!state.db) return toast("Storage is still opening. Try again in a moment.");
+  const p = sheet(`
+    <div class="row"><h2>${sh ? "Edit shooter" : "New shooter"}</h2><span class="spacer"></span><button class="ghost" id="x">Close</button></div>
+    <form id="shf" class="fields">
+      <div class="field"><label for="f-name">Name *</label><input id="f-name" required value="${esc(sh?.name)}"></div>
+      <div class="field"><label for="f-no">ID *</label><input id="f-no" required ${MODE === "shooter" ? "readonly" : ""} value="${esc(sh?.serviceNo)}"></div>
+      <div class="field"><label for="f-mob">Mobile</label><input id="f-mob" type="tel" inputmode="tel" ${MODE === "shooter" ? "readonly" : ""} value="${esc(sh?.mobile ?? "")}"></div>
+      ${MODE === "shooter" ? `<div class="field full"><label for="f-code">Approval code</label><input id="f-code" readonly value="${esc(sh?.coachCode ?? "")}"></div>` : `<input id="f-code" type="hidden" value="${esc(sh?.coachCode ?? "")}">`}
+      <details class="more full" open><summary>Rifle, sight, goals, notes</summary><div class="fields">
+      <div class="field full"><label for="f-rifle">Rifle & ammunition</label><input id="f-rifle" placeholder="e.g. Grünig 300 · .308 Win, Lapua 185gr" value="${esc(sh?.rifle)}"></div>
+      <div class="field"><label for="f-clickmm">Sight click moves the hit (mm)</label><input id="f-clickmm" inputmode="decimal" placeholder="e.g. 2" value="${esc(sh?.clickMm ?? "")}"></div>
+      <div class="field"><label for="f-clickdist">at distance (m)</label><input id="f-clickdist" inputmode="decimal" placeholder="e.g. 50" value="${esc(sh?.clickDist ?? "")}"></div>
+      <div class="field"><label for="f-goal">Goal: average per shot</label><input id="f-goal" inputmode="decimal" placeholder="e.g. 9.60" value="${esc(sh?.goalAvg ?? "")}"></div>
+      <div class="field"><label for="f-ggroup">Goal: group size (cm)</label><input id="f-ggroup" inputmode="decimal" placeholder="e.g. 5.0" value="${esc(sh?.goalGroup ?? "")}"></div>
+      <div class="field full"><label for="f-notes">Coach notes</label><textarea id="f-notes" placeholder="Natural point of aim, sling settings, standing hold…">${esc(sh?.notes)}</textarea></div>
+      </div></details>
+      <div class="full row">${sh ? `<button type="button" class="danger" id="delSh">Delete shooter</button>` : ""}<span class="spacer"></span><button type="submit" class="primary">${sh ? "Save" : "Add shooter"}</button></div>
+      <div class="full" id="shConfirm"></div>
+    </form>`);
+  p.querySelector("#x").onclick = closeSheet;
+  p.querySelector("#shf").onsubmit = async e => {
+    e.preventDefault();
+    const data = {name:$("#f-name").value.trim(), serviceNo:$("#f-no").value.trim(),
+      rifle:$("#f-rifle").value.trim(), notes:$("#f-notes").value.trim(),
+      goalAvg: (v => { const n = parseFloat(String(v||"").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; })($("#f-goal").value), goalGroup: (v => { const n = parseFloat(String(v||"").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; })($("#f-ggroup").value),
+      clickMm: (v => { const n = parseFloat(String(v||"").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; })($("#f-clickmm").value),
+      clickDist: (v => { const n = parseFloat(String(v||"").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; })($("#f-clickdist").value),
+      coachCode: $("#f-code").value.trim().toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,12),
+      createdAt: sh?.createdAt || Date.now(), updatedAt: Date.now()};
+    if (!data.name) return;
+    data.mobile = MODE === "shooter" ? (sh?.mobile || "") : normMob($("#f-mob").value);
+    if (MODE === "shooter") { let ok = false; try { ok = !!sh && data.coachCode === await codeFor(data.serviceNo, data.mobile); } catch(e){}
+      if (!ok) { p.querySelector("#shConfirm").innerHTML = `<div class="err">Your approval doesn't match. Ask your coach.</div>`; return; } }
+    data.fromShooter = !!sh?.fromShooter;
+    data.approved = true;
+    const id = sh?.id || uid();
+    try { await state.db.collection("shooters").doc(id).set(data); closeSheet(); toast(sh ? "Shooter saved" : "Shooter added"); if (!sh) location.hash = "shooter-"+id; }
+    catch(err){ toast("Couldn't save: " + (err.message||err.code||"check your access")); }
+  };
+  const del = p.querySelector("#delSh");
+  if (del) del.onclick = () => {
+    const n = sessionsFor(sh.id).length;
+    p.querySelector("#shConfirm").innerHTML = `<div class="confirm"><span>${n ? `${n} session${n>1?"s":""} will be deleted with this shooter.` : "Delete this shooter?"}</span><span class="spacer"></span><button type="button" class="danger" id="shYes">Delete</button></div>`;
+    p.querySelector("#shYes").onclick = async () => {
+      try {
+        for (const s of sessionsFor(sh.id)) { await state.db.collection("sessions").doc(s.id).delete(); if (state.assets) for (const ph of (s.photos||[])) { try{await state.assets.delete(ph.id);}catch(e){} } }
+        await state.db.collection("shooters").doc(sh.id).delete();
+        closeSheet(); location.hash = "squad"; toast("Shooter deleted");
+      } catch(err){ toast("Couldn't delete: " + (err.message||err.code||"try again")); }
+    };
+  };
+}
+
+function openSessionForm(s, presetShooter){
+  if (!state.db) return toast("Storage is still opening. Try again in a moment.");
+  const appr = state.shooters.filter(x => x.approved);
+  if (!appr.length) { toast("Join first: register and enter the approval code from your coach.", 4500); closeSheet(); return route(); }
+  if (presetShooter && !appr.some(x => x.id === presetShooter)) presetShooter = null;
+  const f = { disc: discKey(s), perPos: perPosOf(s), dgeom: s?.dgeom || null, dpos: s?.dpos || null, kind: s?.kind || "Practice", event: evOf(s), tl: s?.timeLimit ?? null, format: s?.format || "3x40", spr: sprOf(s), series: JSON.parse(JSON.stringify(s?.series || {K:[],P:[],S:[]})), x: {...(s?.x||{})}, photos: [...(s?.photos||[])], pending: [] };
+  const shooters = [...appr].sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+  const sel = s?.shooterId || presetShooter || shooters[0].id;
+  const p = sheet(`
+    <div class="row"><h2>${s ? "Edit session" : "Log session"}</h2><span class="spacer"></span><button class="ghost" id="x">Close</button></div>
+    <form id="sf" class="fields">
+      <div class="field full"><label for="s-sh">Shooter</label><select id="s-sh">${shooters.map(x=>`<option value="${esc(x.id)}" ${x.id===sel?"selected":""}>${esc(shooterLabel(x))}</option>`).join("")}</select></div>
+      <div class="field"><label for="s-date">Date</label><input id="s-date" type="date" value="${esc(s?.date || today())}" required></div>
+      <div class="field"><label for="s-kind">Type</label><select id="s-kind">${KINDS.map(([k,l])=>`<option value="${k}" ${k===(s?.kind||"Practice")?"selected":""}>${l}</option>`).join("")}</select></div>
+      <div class="field full"><label for="s-disc">Event</label><select id="s-disc">${Object.entries(DISC).filter(([k]) => k !== "drill" || f.disc === "drill").map(([k,d]) => `<option value="${k}" ${k===f.disc?"selected":""}>${d.name}</option>`).join("")}</select></div>
+      <div id="box300" class="full" style="display:contents" ${f.disc === "300-3p" ? "" : "hidden"}>
+      <div class="field full"><label>300m event</label><div class="seg" id="evSeg">${Object.entries(EVENTS).map(([k,v])=>`<button type="button" data-e="${k}" aria-pressed="${k===f.event}">${v}</button>`).join("")}</div></div>
+      <div class="field full" id="tlBox" ${f.event === "rapid" ? "" : "hidden"}><label for="s-tl">Time limit per series (seconds)</label><input id="s-tl" inputmode="numeric" placeholder="as set for your match" value="${esc(f.tl ?? "")}"></div>
+      <div class="field full"><label>Match format</label><div class="seg" id="fmt">${Object.entries(FORMATS).map(([k,v])=>`<button type="button" data-f="${k}" aria-pressed="${k===f.format}">${v.label}</button>`).join("")}</div></div>
+      </div>
+      <div class="field full"><label>Shots per series (one target card)</label><div class="seg" id="sprSeg">${SPR.map(v=>`<button type="button" data-s="${v}" aria-pressed="${v===f.spr}">${v} shots</button>`).join("")}</div></div>
+      <div class="field full"><label id="gridLbl">Series scores and inner 10s</label><div style="overflow-x:auto"><div class="scoregrid" id="grid"></div></div>
+        <div class="grandline"><span class="label">Grand total</span><b class="num" id="grand">0</b></div><div class="err" id="gridErr"></div></div>
+      <div class="field full" id="grpBox" ${isGroup(s) ? "" : "hidden"}><label>Group size in cm (extreme spread, centre to centre)</label>
+        <div class="fields" style="grid-template-columns:repeat(3,minmax(0,1fr))">${POS.map(([k,nm])=>`<div class="field"><label for="g-${k}"><span class="pos ${k}">${k}</span> ${nm}</label><input id="g-${k}" inputmode="decimal" placeholder="cm" value="${esc(s?.group?.[k] ?? "")}"></div>`).join("")}</div>
+        <span class="label" style="text-transform:none;letter-spacing:0">Filled automatically from target photos when left empty. You can type your own measurement.</span></div>
+      <div class="field full"><label for="s-photo">Target photos</label>
+        <input id="s-photo" type="file" accept="image/*" multiple>
+        <div class="uploads" id="ups"></div>
+        <span class="label" style="text-transform:none;letter-spacing:0">Lay the card flat, fill the frame, avoid shadows. Best: hold it against a window or a second phone with a white screen so the holes show as light spots. No photo? Use Save & plot shots and tap the hits on a drawn target. One photo = one series (one target card); tag each with its position.</span>
+        <label for="s-auto" style="display:flex;gap:8px;align-items:center;font-size:14px;text-transform:none;letter-spacing:0;color:var(--ink);font-family:var(--body)"><input type="checkbox" id="s-auto" checked style="width:20px;min-height:20px;height:20px"> Score new photos automatically and fill the series</label></div>
+      <details class="more full"><summary>More: range, wind, light, temperature, notes</summary><div class="fields">
+      <div class="field"><label for="s-range">Range</label><input id="s-range" placeholder="Range name / firing point" value="${esc(s?.range)}"></div>
+      <div class="field"><label for="s-wind">Wind</label><input id="s-wind" placeholder="e.g. 3 o'clock, fishtailing 2–4 m/s" value="${esc(s?.wind)}"></div>
+      <div class="field"><label for="s-light">Light</label><input id="s-light" placeholder="e.g. bright, overcast, changing" value="${esc(s?.light)}"></div>
+      <div class="field"><label for="s-temp">Temperature</label><input id="s-temp" placeholder="e.g. 24°C" value="${esc(s?.temp)}"></div>
+      <div class="field full"><label for="s-coach">Coach remarks</label><textarea id="s-coach" placeholder="Group shape, MPI shift, trigger, follow-through…">${esc(s?.coachRemarks)}</textarea></div>
+      <div class="field full"><label for="s-self">Shooter's notes</label><textarea id="s-self" placeholder="How it felt, what changed">${esc(s?.shooterRemarks)}</textarea></div>
+      </div></details>
+      <div class="full row"><span class="err" id="saveErr"></span><span class="spacer"></span><button type="submit" id="saveBtn">Save session</button><button type="submit" class="primary" id="savePlot">Save & plot shots</button></div>
+    </form>`);
+  p.querySelector("#x").onclick = closeSheet;
+
+  const drawGrid = () => {
+    const n = seriesN(f);
+    const g = p.querySelector("#grid"); g.style.setProperty("--n", n); g.style.minWidth = n > 4 ? (170 + n*46) + "px" : "";
+    p.querySelector("#gridLbl").textContent = `Series scores (0–${f.spr*10} each, ${n} series per position) and inner 10s`;
+    g.innerHTML = `<div class="sr"><span></span>${Array.from({length:n},(_,i)=>`<span class="hdr">S${i+1}</span>`).join("")}<span class="hdr">TOTAL</span><span class="hdr">INNER 10</span></div>` +
+      posOf(f).map(([k,name])=>`<div class="sr"><span class="pos ${k}" title="${name}">${k}</span>${Array.from({length:n},(_,i)=>`<input id="sc-${k}-${i}" inputmode="numeric" aria-label="${name} series ${i+1}" value="${esc(f.series[k]?.[i] ?? "")}">`).join("")}<span class="t" id="t-${k}">0</span><input id="x-${k}" inputmode="numeric" aria-label="${name} inner tens" value="${esc(f.x[k] ?? "")}"></div>`).join("");
+    g.querySelectorAll("input").forEach(i => i.addEventListener("input", readGrid));
+    readGrid();
+  };
+  const readGrid = () => {
+    const n = seriesN(f); let bad = false;
+    for (const [k] of posOf(f)){
+      f.series[k] = Array.from({length:n},(_,i)=>{ const raw = p.querySelector(`#sc-${k}-${i}`).value.trim(); if (raw==="") return null; const v = Number(raw); if (!Number.isInteger(v)||v<0||v>f.spr*10){bad=true; return null;} return v; });
+      const xr = p.querySelector(`#x-${k}`).value.trim(); f.x[k] = xr==="" ? null : Number(xr);
+      if (xr!=="" && (!Number.isInteger(f.x[k]) || f.x[k]<0 || f.x[k]>n*10)) bad = true;
+    }
+    const c = calc(f);
+    for (const [k] of posOf(f)) p.querySelector(`#t-${k}`).textContent = fmtNum(c.pos[k].total);
+    p.querySelector("#grand").textContent = c.total + " / " + c.max;
+    p.querySelector("#gridErr").textContent = bad ? `Each series is a whole number 0–${f.spr*10}; inner 10s can't exceed the shots fired.` : "";
+    return !bad;
+  };
+  $("#s-disc").onchange = () => { f.disc = $("#s-disc").value; if (f.disc === "300-3p") f.perPos = (FORMATS[f.format]||FORMATS["3x40"]).perPos; else if (f.disc !== "drill") f.perPos = DISC[f.disc].perPos[0]; $("#box300").hidden = f.disc !== "300-3p"; drawGrid(); };
+  p.querySelectorAll("#fmt button").forEach(b => b.onclick = () => { f.format = b.dataset.f; f.perPos = FORMATS[f.format].perPos; p.querySelectorAll("#fmt button").forEach(x=>x.setAttribute("aria-pressed", x===b)); drawGrid(); });
+  $("#s-kind").addEventListener("change", () => { $("#grpBox").hidden = $("#s-kind").value !== "Grouping/zeroing"; });
+  p.querySelectorAll("#evSeg button").forEach(b => b.onclick = () => { f.event = b.dataset.e; p.querySelectorAll("#evSeg button").forEach(x=>x.setAttribute("aria-pressed", x===b)); $("#tlBox").hidden = f.event !== "rapid"; });
+  p.querySelectorAll("#sprSeg button").forEach(b => b.onclick = () => { f.spr = Number(b.dataset.s); p.querySelectorAll("#sprSeg button").forEach(x=>x.setAttribute("aria-pressed", x===b)); drawGrid(); });
+  drawGrid();
+
+  const drawUps = () => {
+    const posSel = (v,i,kind) => `<select data-${kind}="${i}" aria-label="Position for photo">${[["-","Untagged"],...posOf(f).map(([k,n])=>[k,n])].map(([k,n])=>`<option value="${k}" ${k===(v||"-")?"selected":""}>${n}</option>`).join("")}</select>`;
+    p.querySelector("#ups").innerHTML =
+      f.photos.map((ph,i)=>`<div class="pending"><img src="${imgSrc(esc(ph.id))}" alt="">${posSel(ph.pos,i,"op")}<button type="button" class="ghost" data-rmo="${i}">Remove</button></div>`).join("") +
+      f.pending.map((ph,i)=>`<div class="pending"><img src="${ph.preview}" alt="">${posSel(ph.pos,i,"np")}<button type="button" class="ghost" data-rmn="${i}">Remove</button></div>`).join("");
+    p.querySelectorAll("[data-op]").forEach(x=>x.onchange=()=>{f.photos[+x.dataset.op].pos = x.value;});
+    p.querySelectorAll("[data-np]").forEach(x=>x.onchange=()=>{f.pending[+x.dataset.np].pos = x.value;});
+    p.querySelectorAll("[data-rmo]").forEach(x=>x.onclick=()=>{f.photos.splice(+x.dataset.rmo,1); drawUps();});
+    p.querySelectorAll("[data-rmn]").forEach(x=>x.onclick=()=>{URL.revokeObjectURL(f.pending[+x.dataset.rmn].preview); f.pending.splice(+x.dataset.rmn,1); drawUps();});
+  };
+  drawUps();
+  const photoInput = p.querySelector("#s-photo");
+  if (!state.assets) { photoInput.disabled = true; p.querySelector("#ups").innerHTML = `<span class="muted" style="font-size:13px">Photo upload isn't available on this view of the page. Scores still save.</span>`; }
+  photoInput.onchange = () => {
+    const order = posOf(f).map(q => q[0]);
+    [...photoInput.files].forEach(file => { const idx = f.photos.length + f.pending.length; f.pending.push({file, preview: URL.createObjectURL(file), pos: order[idx] || "-"}); });
+    photoInput.value = ""; drawUps();
+  };
+
+  p.querySelector("#sf").onsubmit = async e => {
+    e.preventDefault();
+    const wantPlot = e.submitter?.id === "savePlot";
+    if (!readGrid()) { p.querySelector("#saveErr").textContent = "Fix the scores above first."; return; }
+    const btn = p.querySelector("#saveBtn"); btn.disabled = true;
+    const errEl = p.querySelector("#saveErr"); errEl.textContent = "";
+    try {
+      const photos = f.photos.map(x=>({...x, pos:x.pos||"-"}));
+      const n = seriesN(f); const autoDone = []; let autoMiss = 0, autoFull = 0;
+      for (let i=0;i<f.pending.length;i++){
+        btn.textContent = `Uploading photo ${i+1}/${f.pending.length}…`;
+        const blob = await shrink(f.pending[i].file);
+        const r = await state.assets.upload(blob);
+        const ph = {id:r.id, pos:f.pending[i].pos||"-"};
+        if ($("#s-auto")?.checked) {
+          btn.textContent = `Scoring photo ${i+1}/${f.pending.length}…`;
+          try { useGeom({disc:f.disc, dgeom:f.dgeom, dpos:f.dpos, shooterId:$("#s-sh").value}); const an = await autoScoreBlob(blob); if (an) ph.an = an; else autoMiss++; } catch(e){ autoMiss++; }
+          if (ph.an?.shots?.length > 1 && ["K","P","S"].includes(ph.pos) && $("#s-kind").value === "Grouping/zeroing") {
+            const gi = $(`#g-${ph.pos}`); const esv = stats(anToMm(ph.an)).es;
+            if (gi && !gi.value.trim()) { gi.value = cm(esv); autoDone.push(`${ph.pos} group ${cm(esv)} cm`); }
+          }
+          if (ph.an?.shots?.length && ["K","P","S"].includes(ph.pos)) {
+            const st = stats(anToMm(ph.an)), arr = f.series[ph.pos], slot = arr.findIndex(v => v === null || v === undefined);
+            if (slot >= 0 && slot < n) { arr[slot] = st.total; f.x[ph.pos] = (f.x[ph.pos] || 0) + st.x; ph.series = slot; autoDone.push(`${ph.pos} S${slot+1} = ${st.total}${st.n !== f.spr ? ` (${st.n} shots)` : ""}`); }
+            else autoFull++;
+          } else if (ph.an) autoMiss++;
+        }
+        photos.push(ph);
+      }
+      btn.textContent = "Saving…";
+      const id = s?.id || uid();
+      const data = {...(s ? Object.fromEntries(Object.entries(s).filter(([k]) => k !== "id")) : {}),
+        disc: f.disc, perPos: f.perPos, dgeom: f.dgeom, dpos: f.dpos, plots: s?.plots || [], files: s?.files || [],
+        shooterId: $("#s-sh").value, date: $("#s-date").value, kind: $("#s-kind").value, event: f.event, timeLimit: f.event === "rapid" ? (parseInt($("#s-tl").value, 10) > 0 ? parseInt($("#s-tl").value, 10) : null) : null, format: f.format, spr: f.spr, group: Object.fromEntries(POS.map(([k]) => { const v = parseFloat(($(`#g-${k}`)?.value||"").replace(",", ".")); return [k, Number.isFinite(v) && v > 0 ? Math.round(v*10)/10 : null]; })),
+        series: Object.fromEntries(POS.map(([k])=>[k, f.series[k].slice(0,n)])), x: Object.fromEntries(POS.map(([k])=>[k, f.x[k] ?? null])),
+        range: $("#s-range").value.trim(), wind: $("#s-wind").value.trim(), light: $("#s-light").value.trim(), temp: $("#s-temp").value.trim(),
+        coachRemarks: $("#s-coach").value.trim(), shooterRemarks: $("#s-self").value.trim(), photos,
+        createdAt: s?.createdAt || Date.now(), updatedAt: Date.now(), createdBy: s?.createdBy || (state.user ? await state.user.id().catch(()=>null) : null)
+      };
+      await state.db.collection("sessions").doc(id).set(data);
+      if (s && state.assets) { const keep = new Set(photos.map(x=>x.id)); for (const old of (s.photos||[])) if (!keep.has(old.id)) { try{ await state.assets.delete(old.id);}catch(e){} } }
+      f.pending.forEach(x=>URL.revokeObjectURL(x.preview));
+      closeSheet();
+      const notes = [];
+      if (autoDone.length) notes.push("Scored automatically: " + autoDone.join(", ") + ". Tap a photo to check the marks.");
+      if (autoMiss) notes.push(`${autoMiss} photo${autoMiss>1?"s":""} couldn't be scored automatically (target not found or untagged). Tap to score by hand.`);
+      if (autoFull) notes.push(`${autoFull} photo${autoFull>1?"s":""} scored but every series for that position was already filled.`);
+      toast(notes.length ? notes.join(" ") : "Session saved", notes.length ? 7000 : 2200);
+      if (location.hash !== "#shooter-"+data.shooterId) location.hash = "shooter-"+data.shooterId; else route();
+      if (wantPlot) setTimeout(() => openPlotter(id), 60);
+    } catch(err){
+      errEl.textContent = "Couldn't save: " + (err.message || err.code || "check your connection and try again");
+      btn.disabled = false; btn.textContent = "Save session";
+    }
+  };
+}
+
+async function shrink(file, m = 2000){
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; });
+    const sc = Math.min(1, m/Math.max(img.naturalWidth,img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth*sc); c.height = Math.round(img.naturalHeight*sc);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
+    return await new Promise(res=>c.toBlob(b=>res(b||file),"image/jpeg",0.88));
+  } catch(e){ return file; }
+}
+
+/* ---- Phase 2: target geometry (ISSF 300m rifle target, mm) ---- */
+let T300 = null; // current target geometry, set by useGeom()
+function shotScore(d){
+  const s = 10 + (T300.r10 + T300.br - d)/T300.step;
+  const int = Math.max(0, Math.min(10, Math.floor(s + 1e-9)));
+  const dec = int === 0 ? 0 : Math.min(10.9, Math.floor(s*10 + 1e-9)/10);
+  return {int, dec, x: d <= T300.xR};
+}
+const anToMm = an => (an?.ppm ? (an.shots||[]).map(q => ({x:(q.x-an.cx)/(an.ppmx||an.ppm), y:-(q.y-an.cy)/(an.ppmy||an.ppm)})) : []);
+function stats(pts){
+  if (!pts.length) return null;
+  const sc = pts.map(p => shotScore(Math.hypot(p.x,p.y)));
+  const mx = pts.reduce((a,p)=>a+p.x,0)/pts.length, my = pts.reduce((a,p)=>a+p.y,0)/pts.length;
+  let es = 0; for (let i=0;i<pts.length;i++) for (let j=i+1;j<pts.length;j++) es = Math.max(es, Math.hypot(pts[i].x-pts[j].x, pts[i].y-pts[j].y));
+  const mr = pts.reduce((a,p)=>a+Math.hypot(p.x-mx,p.y-my),0)/pts.length;
+  const cen = pts.reduce((a,p) => a + shotScore(Math.hypot(p.x-mx, p.y-my)).dec, 0);
+  return {n:pts.length, cen, sc, total:sc.reduce((a,s)=>a+s.int,0), dec:sc.reduce((a,s)=>a+s.dec,0), x:sc.filter(s=>s.x).length, mpi:{x:mx,y:my}, es, mr};
+}
+const moa = mm => (mm/T300.moa).toFixed(1);
+const cm = mm => (mm/10).toFixed(T300 && T300.step < 5 ? 2 : 1);
+const isGroup = s => (s?.kind||"") === "Grouping/zeroing";
+function mpiText(m){
+  const h = Math.abs(m.x) < T300.step*0.02 ? "" : `${cm(Math.abs(m.x))} cm ${m.x>0?"right":"left"}`;
+  const v = Math.abs(m.y) < T300.step*0.02 ? "" : `${cm(Math.abs(m.y))} cm ${m.y>0?"high":"low"}`;
+  return [h,v].filter(Boolean).join(", ") || "Centred";
+}
+function correction(m){
+  const th = T300.step*0.1, parts = [];
+  const amt = mm => { const k = clicksFor(mm); return k !== null ? `${k} click${k === 1 ? "" : "s"}` : `${moa(Math.abs(mm))} MOA`; };
+  if (Math.abs(m.x) >= th) parts.push(`${amt(m.x)} ${m.x>0?"left":"right"}`);
+  if (Math.abs(m.y) >= th) parts.push(`${amt(m.y)} ${m.y>0?"down":"up"}`);
+  return parts.length ? "Move sights " + parts.join(", ") : "No sight change needed";
+}
+function statsBlock(st, opts={}){
+  return `<div class="stats">
+      <div><div class="label">Score</div><div class="v">${st.total}<span class="muted" style="font-size:13px">/${st.n*10}</span></div></div>
+      <div><div class="label">Decimal</div><div class="v">${st.dec.toFixed(1)}</div></div>
+      <div><div class="label">Inner 10s</div><div class="v">${st.x}</div></div>
+      <div><div class="label">${opts.avg ? "Avg / shot" : "Shots"}</div><div class="v">${opts.avg ? (st.dec/st.n).toFixed(2) : st.n}</div></div>
+    </div>
+    <dl class="kv">
+      <dt>MPI</dt><dd>${mpiText(st.mpi)}</dd>
+      <dt>Correction</dt><dd>${correction(st.mpi)} <span class="muted">(${CLICK ? `1 click = ${CLICK.mm} mm at ${CLICK.dist} m` : `1 MOA ≈ ${T300.moa.toFixed(1)} mm at ${T300.dist} m`})</span></dd>
+      <dt>Points lost</dt><dd>${(() => { const tot = st.n*10.9 - st.dec, sight = Math.max(0, st.cen - st.dec), grp = Math.max(0, st.n*10.9 - st.cen);
+        return `<b class="num">${sight.toFixed(1)}</b> to sight setting (MPI off centre) · <b class="num">${grp.toFixed(1)}</b> to group size <span class="muted">(${tot.toFixed(1)} below a perfect ${(st.n*10.9).toFixed(1)}, decimal)</span>`; })()}</dd>
+      <dt>Group</dt><dd><b class="num">${cm(st.es)} cm</b> extreme spread, centre to centre (${moa(st.es)} MOA) · mean radius <span class="num">${cm(st.mr)}</span> cm</dd>
+    </dl>`;
+}
+
+async function openAnalyser(sessionId, idx){
+  const s = state.sessions.find(x=>x.id===sessionId); if (!s) return;
+  useGeom(s);
+  const ph = (s.photos||[])[idx]; if (!ph) return;
+  const src = ph.an || {};
+  let a = {cx: src.cx ?? null, cy: src.cy ?? null, ppm: src.ppm ?? null, ppmx: src.ppmx ?? null, ppmy: src.ppmy ?? null, shots: (src.shots||[]).map(q=>[q.x,q.y])};
+  let mode = a.ppm ? "mark" : "cal", calStep = a.ppm ? 2 : 0, zoom = 1, undo = [], busy = null, W = 0, H = 0;
+  const n = seriesN(s), spr = sprOf(s);
+  const pos0 = ph.pos && ph.pos !== "-" ? ph.pos : posOf(s)[0][0];
+  const posName = POS.find(x=>x[0]===ph.pos)?.[1] || "Untagged target";
+  const firstEmpty = Math.max(0, (s.series?.[pos0]||[]).slice(0,n).findIndex(v=>v===null||v===undefined||v===""));
+  const p = sheet(`
+    <div class="row"><h2>Analyse target</h2><span class="spacer"></span><button class="ghost" id="ax">Close</button></div>
+    <div class="muted" style="font-size:13px;margin-top:-8px">${esc(shooterLabel(shooterById(s.shooterId)))} · ${esc(fmtDate(s.date))} · ${esc(posName)}</div>
+    <div class="seg" id="amode"><button type="button" data-m="cal">1 · Centre & scale</button><button type="button" data-m="mark">2 · Mark shots</button></div>
+    <div class="hint" id="ahint"></div>
+    <div class="row">
+      <button type="button" class="primary" id="aAuto">Auto-detect shots</button>
+      <button type="button" id="aUndo">Undo</button>
+      <button type="button" class="ghost" id="aClear">Clear shots</button>
+      <span class="spacer"></span>
+      <button type="button" id="zOut" aria-label="Zoom out">−</button><span class="num" id="zLbl" style="min-width:34px;text-align:center">1×</span><button type="button" id="zIn" aria-label="Zoom in">+</button>
+    </div>
+    <div class="msg" id="aMsg" aria-live="polite"></div>
+    <div class="stage" id="stage"><div class="zoomer" id="zoomer"><img id="aimg" src="${imgSrc(esc(ph.id))}" alt="Target card"><svg id="aov" preserveAspectRatio="none" aria-label="Tap to mark"></svg></div></div>
+    <div class="loupe" id="loupe" hidden><canvas id="lc" width="300" height="300" aria-label="Magnified view of the selected shot"></canvas>
+      <div class="nudge"><span></span><button type="button" data-nd="0,-1" aria-label="Move up">↑</button><span></span><button type="button" data-nd="-1,0" aria-label="Move left">←</button><span class="c label" style="display:grid;place-items:center" id="lnum"></span><button type="button" data-nd="1,0" aria-label="Move right">→</button><span></span><button type="button" data-nd="0,1" aria-label="Move down">↓</button><span></span></div>
+      <span class="msg" style="flex:1;min-width:140px">Magnifier: put the cross on the centre of the hole with the arrows.</span></div>
+    <div id="ares" style="display:flex;flex-direction:column;gap:12px"></div>
+    <div class="card" style="gap:10px">
+      <div class="label">Put this score on the scorecard</div>
+      <div class="row">
+        <select id="fPos" style="width:auto">${posOf(s).map(([k,nm])=>`<option value="${k}" ${k===pos0?"selected":""}>${nm}</option>`).join("")}</select>
+        <select id="fSer" style="width:auto">${Array.from({length:n},(_,i)=>`<option value="${i}" ${i===firstEmpty?"selected":""}>Series ${i+1}</option>`).join("")}</select>
+        <span class="spacer"></span>
+        <button type="button" id="aSave">Save analysis</button>
+        <button type="button" class="primary" id="aFill">Save & fill series</button>
+      </div>
+      <div class="msg" id="fMsg"></div>
+    </div>`);
+  p.classList.add("wide");
+  const $p = q => p.querySelector(q);
+  const img = $p("#aimg"), svg = $p("#aov");
+  const msg = (t, cls="") => { const m = $p("#aMsg"); m.textContent = t; m.className = "msg " + cls; };
+  const snap = () => JSON.stringify(a);
+  const markR = () => Math.max(T300.br*(a.ppm||0), W/130);
+  let sel = -1;
+  const loupe = () => {
+    const box = $p("#loupe"); if (mode !== "mark" || sel < 0 || sel >= a.shots.length || !W){ box.hidden = true; return; }
+    box.hidden = false; $p("#lnum").textContent = "#" + (sel+1);
+    const [sx, sy] = a.shots[sel], cw = Math.max(36, 22*(a.ppm || W/1000)), c = $p("#lc"), x = c.getContext("2d");
+    x.fillStyle = "#000"; x.fillRect(0,0,300,300);
+    try { x.drawImage(img, sx-cw/2, sy-cw/2, cw, cw, 0, 0, 300, 300); } catch(e){}
+    const br = (a.ppm ? T300.br*a.ppm : W/260) * 300/cw;
+    x.strokeStyle = "#00d0ff"; x.lineWidth = 2; x.beginPath(); x.arc(150,150,br,0,Math.PI*2); x.stroke();
+    x.strokeStyle = "#ff3b30"; x.lineWidth = 1.5; x.beginPath(); x.moveTo(150,110); x.lineTo(150,190); x.moveTo(110,150); x.lineTo(190,150); x.stroke();
+  };
+
+  const hint = () => {
+    let t;
+    if (mode === "cal") t = calStep === 1 ? "Now tap the edge of the black aiming mark, on any side." : "Tap the exact centre of the target (middle of the 10 ring).";
+    else if (!a.ppm) t = "Tap each bullet hole to mark it. Set the centre and scale first so the shots can be scored.";
+    else t = "Tap each bullet hole to mark it. Tap a marked shot to remove it. Zoom in for close groups.";
+    $p("#ahint").textContent = t;
+    p.querySelectorAll("#amode button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === mode));
+    $p("#aUndo").disabled = !undo.length;
+    $p("#aClear").disabled = !a.shots.length;
+  };
+  const draw = () => {
+    if (!W) return;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const u = W/400; let g = "";
+    if (a.cx !== null){
+      if (a.ppm){
+        const sx = a.ppmx || a.ppm, sy = a.ppmy || a.ppm;
+        for (let k=1;k<=10;k++){ const r=ringR(k); g += `<ellipse cx="${a.cx}" cy="${a.cy}" rx="${r*sx}" ry="${r*sy}" fill="none" stroke="#ff8a3d" stroke-width="${Math.abs(r-T300.black) < T300.step*0.3 ? 2 : 1.2}" vector-effect="non-scaling-stroke" opacity=".9"/>`; }
+        if (T300.inner > 0) g += `<ellipse cx="${a.cx}" cy="${a.cy}" rx="${T300.inner*sx}" ry="${T300.inner*sy}" fill="none" stroke="#ff8a3d" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`;
+      }
+      const c = 6*u; g += `<path d="M${a.cx-c} ${a.cy}H${a.cx+c}M${a.cx} ${a.cy-c}V${a.cy+c}" stroke="#ff8a3d" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+    }
+    const r = markR();
+    a.shots.forEach(([x,y],i) => {
+      g += `<circle cx="${x}" cy="${y}" r="${r}" fill="rgba(0,200,255,.28)" stroke="#00d0ff" stroke-width="2" vector-effect="non-scaling-stroke"/>`+
+           `<text x="${x+r+u}" y="${y-r}" font-size="${8*u}" font-family="IBM Plex Mono,monospace" font-weight="600" fill="#5fe3ff" stroke="#000" stroke-width="${1.2*u}" paint-order="stroke">${i+1}</text>`;
+    });
+    if (a.ppm && a.shots.length > 1){
+      const mx = a.shots.reduce((s,q)=>s+q[0],0)/a.shots.length, my = a.shots.reduce((s,q)=>s+q[1],0)/a.shots.length, c = 7*u;
+      g += `<path d="M${mx-c} ${my-c}L${mx+c} ${my+c}M${mx-c} ${my+c}L${mx+c} ${my-c}" stroke="#ffd400" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`;
+    }
+    svg.innerHTML = g;
+  };
+  const results = () => {
+    const el = $p("#ares");
+    const st = a.ppm ? stats(a.shots.map(([x,y]) => ({x:(x-a.cx)/(a.ppmx||a.ppm), y:-(y-a.cy)/(a.ppmy||a.ppm)}))) : null;
+    $p("#aFill").disabled = !st;
+    $p("#fMsg").textContent = st && st.n !== spr ? `A series is ${spr} shots; ${st.n} are marked. Check for missed or doubled holes before filling.` : "";
+    if (!a.shots.length){ el.innerHTML = `<p class="muted" style="margin:0">No shots marked yet.</p>`; return; }
+    if (!st){ el.innerHTML = `<p class="muted" style="margin:0">${a.shots.length} shot${a.shots.length>1?"s":""} marked. Set the centre and scale to score them.</p>`; return; }
+    el.innerHTML = statsBlock(st) + `<div class="grid-scroll"><table class="series">
+      <tr><th>SHOT</th>${st.sc.map((_,i)=>`<th>${i+1}</th>`).join("")}</tr>
+      <tr><th>SCORE</th>${st.sc.map(s=>`<td class="${s.x?"xmark":""}">${s.int}${s.x?"x":""}</td>`).join("")}</tr>
+      <tr><th>DEC</th>${st.sc.map(s=>`<td>${s.dec.toFixed(1)}</td>`).join("")}</tr></table></div>
+      <p class="label" style="margin:0;text-transform:none;letter-spacing:0">x = inner ten. Yellow cross on the photo = MPI. Scores use a ${(T300.br*2).toFixed(1)} mm bullet, line touch scores the higher ring.</p>`;
+  };
+  const refresh = () => { hint(); draw(); results(); loupe(); };
+  p.querySelectorAll("[data-nd]").forEach(b => b.onclick = () => {
+    if (sel < 0 || sel >= a.shots.length) return;
+    const [dx, dy] = b.dataset.nd.split(",").map(Number), st = Math.max(0.5, 0.5*(a.ppm||1));
+    undo.push(snap()); a.shots[sel] = [a.shots[sel][0] + dx*st, a.shots[sel][1] + dy*st]; refresh();
+  });
+
+  const onLoad = () => { W = img.naturalWidth; H = img.naturalHeight; refresh(); };
+  if (img.complete && img.naturalWidth) onLoad(); else { img.onload = onLoad; img.onerror = () => msg("The photo couldn't be loaded.", "bad"); }
+
+  svg.addEventListener("click", e => {
+    if (!W || busy) return;
+    const rc = svg.getBoundingClientRect();
+    const x = (e.clientX - rc.left)/rc.width*W, y = (e.clientY - rc.top)/rc.height*H;
+    if (mode === "cal"){
+      if (calStep !== 1){ undo.push(snap()); a.cx = x; a.cy = y; a.ppm = a.ppmx = a.ppmy = null; calStep = 1; }
+      else {
+        const d = Math.hypot(x-a.cx, y-a.cy); if (d < W/80) return;
+        undo.push(snap()); a.ppm = d/T300.black; calStep = 2; mode = "mark";
+      }
+    } else {
+      const hr = markR()*1.5;
+      const hit = a.shots.findIndex(([sx,sy]) => Math.hypot(sx-x, sy-y) <= hr);
+      undo.push(snap());
+      if (hit >= 0){ a.shots.splice(hit,1); sel = a.shots.length - 1; } else { a.shots.push([x,y]); sel = a.shots.length - 1; }
+    }
+    refresh();
+  });
+  p.querySelectorAll("#amode button").forEach(b => b.onclick = () => {
+    mode = b.dataset.m; if (mode === "cal") calStep = 0; refresh();
+  });
+  $p("#aUndo").onclick = () => { if (!undo.length) return; a = JSON.parse(undo.pop()); calStep = a.ppm ? 2 : (a.cx !== null ? 1 : 0); if (calStep === 1) mode = "cal"; refresh(); };
+  $p("#aClear").onclick = () => { undo.push(snap()); a.shots = []; refresh(); };
+  const ZOOMS = [1,1.5,2,3,4];
+  const setZoom = dir => {
+    const st = $p("#stage"); const i = Math.max(0, Math.min(ZOOMS.length-1, ZOOMS.indexOf(zoom)+dir)); const nz = ZOOMS[i]; if (nz === zoom) return;
+    const fx = (st.scrollLeft + st.clientWidth/2)/st.scrollWidth, fy = (st.scrollTop + st.clientHeight/2)/st.scrollHeight;
+    zoom = nz; $p("#zoomer").style.width = (zoom*100) + "%"; $p("#zLbl").textContent = zoom + "×";
+    st.scrollLeft = fx*st.scrollWidth - st.clientWidth/2; st.scrollTop = fy*st.scrollHeight - st.clientHeight/2;
+  };
+  $p("#zIn").onclick = () => setZoom(1); $p("#zOut").onclick = () => setZoom(-1);
+
+  const autoBtn = $p("#aAuto");
+  autoBtn.onclick = async () => {
+    if (!W){ msg("Wait for the photo to load.", "bad"); return; }
+    if (!a.ppm){ const cal = autoCalibrate(img); if (cal){ undo.push(snap()); a.cx = cal.cx; a.cy = cal.cy; a.ppm = cal.ppm; a.ppmx = cal.ppmx; a.ppmy = cal.ppmy; calStep = 2; }
+      else { mode = "cal"; calStep = 0; refresh(); msg("Couldn't find the target in the photo. Set the centre and scale by tapping, then run auto-detect.", "bad"); return; } }
+    autoBtn.disabled = true; msg("Looking for bullet holes…");
+    await new Promise(r => setTimeout(r, 40));
+    try {
+      const pts = await localDetect(img, a);
+      undo.push(snap()); a.shots = pts; mode = "mark"; refresh();
+      msg(pts.length ? `Found ${pts.length} possible hole${pts.length>1?"s":""}. Check each against the photo: tap a wrong mark to remove it, tap a missed hole to add it. Touching or overlapping holes are the usual misses.`
+        : "No holes found. Mark them by tapping, or retake the photo flat, square-on and in even light.", pts.length ? "ok" : "bad");
+    } catch(e){ msg("Auto-detect failed: " + (e.message || e) + ". Mark the shots by tapping them.", "bad"); }
+    finally { autoBtn.disabled = false; }
+  };
+
+  const save = async fill => {
+    const cur = state.sessions.find(x=>x.id===sessionId); if (!cur) return;
+    const photos = (cur.photos||[]).map(x=>({...x}));
+    const k = photos.findIndex(x=>x.id===ph.id); if (k < 0) return;
+    photos[k].an = (a.cx !== null || a.shots.length) ? {cx:a.cx, cy:a.cy, ppm:a.ppm, ppmx:a.ppmx, ppmy:a.ppmy, w:W, h:H, shots:a.shots.map(([x,y])=>({x:Math.round(x*10)/10, y:Math.round(y*10)/10})), at:Date.now()} : null;
+    const upd = {photos, updatedAt:Date.now()};
+    let note = "Analysis saved";
+    const gst = isGroup(cur) ? stats(anToMm(photos[k].an)) : null;
+    const gpos = fill ? $p("#fPos").value : (photos[k].pos && photos[k].pos !== "-" ? photos[k].pos : null);
+    if (gst && gst.n > 1 && gpos){ upd.group = {...(cur.group||{}), [gpos]: Math.round(gst.es)/10}; note = `Saved · ${POS.find(x=>x[0]===gpos)[1]} group ${cm(gst.es)} cm`; }
+    if (fill){
+      const st = stats(anToMm(photos[k].an)); if (!st) return;
+      const P = $p("#fPos").value, i = +$p("#fSer").value;
+      const series = JSON.parse(JSON.stringify(cur.series || {}));
+      for (const [kk] of POS){ series[kk] = (series[kk]||[]).slice(0,n); while (series[kk].length < n) series[kk].push(null); }
+      series[P][i] = isAR(cur) ? Math.round(st.dec*10)/10 : st.total; upd.series = series;
+      if (!photos[k].pos || photos[k].pos === "-") photos[k].pos = P;
+      note = `Saved · ${POS.find(x=>x[0]===P)[1]} series ${i+1} = ${st.total}` + (upd.group ? ` · group ${cm(st.es)} cm` : "");
+    }
+    $p("#aSave").disabled = $p("#aFill").disabled = true;
+    try { await state.db.collection("sessions").doc(sessionId).update(upd); closeSheet(); toast(note); }
+    catch(e){ $p("#fMsg").textContent = "Couldn't save: " + (e.message || e.code || "check your access"); $p("#aSave").disabled = false; $p("#aFill").disabled = false; }
+  };
+  $p("#aSave").onclick = () => save(false);
+  $p("#aFill").onclick = () => save(true);
+  $p("#ax").onclick = () => { if (busy) busy.abort(); closeSheet(); };
+  refresh();
+}
+
+/* ---- target photo gallery on the shooter page ---- */
+function galleryCard(ss){
+  const items = []; ss.forEach(s => (s.photos||[]).forEach((p,i) => items.push({s, p, i})));
+  const links = []; ss.forEach(s => (s.links||[]).forEach(l => links.push({s, l})));
+  if (!items.length && !links.length) return "";
+  return `<div class="card">
+    <div class="row"><h2>Target photos</h2><span class="spacer"></span><span class="label">${items.length + links.length} · tap to score</span></div>
+    ${items.length ? `<div class="thumbs">${items.slice(0,24).map(({s,p,i}) => { useGeom(s);
+      const st = p.an?.ppm && p.an.shots?.length ? stats(anToMm(p.an)) : null;
+      return `<button class="thumb" data-an="${esc(s.id)}" data-i="${i}" aria-label="Score target photo from ${esc(fmtDate(s.date))}">
+        <img src="${imgSrc(esc(p.id))}" alt="Target card" loading="lazy">${p.pos && p.pos!=="-" ? `<span class="pos ${esc(p.pos)}">${esc(p.pos)}</span>`:""}
+        <span class="badge">${st ? `${st.total}<small>/${st.n*10}</small>` : esc((s.date||"").slice(5).split("-").reverse().join("/"))}</span></button>`; }).join("")}</div>` : ""}
+    ${links.length ? `<div style="font-size:14px"><span class="label">Sent through the submit form</span><br>${links.map(({s,l},k) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(fmtDate(s.date))} · ${esc(l.name || "photo " + (k+1))}</a>`).join("<br>")}</div>` : ""}
+  </div>`;
+}
+
+/* ---- automatic scoring of uploaded target photos ---- */
+function morph2(m, w, h, k, erode){
+  const S = w+1, I = new Int32Array(S*(h+1));
+  for (let y=0;y<h;y++){ let row = 0; for (let x=0;x<w;x++){ row += m[y*w+x]; I[(y+1)*S+x+1] = I[y*S+x+1] + row; } }
+  const out = new Uint8Array(w*h);
+  for (let y=0;y<h;y++){ const y0 = Math.max(0,y-k), y1 = Math.min(h,y+k+1);
+    for (let x=0;x<w;x++){ const x0 = Math.max(0,x-k), x1 = Math.min(w,x+k+1);
+      const c = I[y1*S+x1] - I[y0*S+x1] - I[y1*S+x0] + I[y0*S+x0];
+      out[y*w+x] = erode ? (c === (y1-y0)*(x1-x0) ? 1 : 0) : (c > 0 ? 1 : 0); } }
+  return out;
+}
+// Find the black aiming mark: the largest dark, roughly round blob not touching the photo edge.
+function autoCalibrate(img){
+  const W = img.naturalWidth, H = img.naturalHeight, sc = Math.min(1, 700/Math.max(W,H));
+  const w = Math.max(1, Math.round(W*sc)), h = Math.max(1, Math.round(H*sc));
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  const ctx = cv.getContext("2d", {willReadFrequently:true}); ctx.drawImage(img, 0, 0, w, h);
+  const d = ctx.getImageData(0,0,w,h).data, N = w*h, g = new Uint8Array(N), hist = new Float64Array(256);
+  for (let i=0;i<N;i++){ const j = i*4; g[i] = Math.round(0.3*d[j] + 0.59*d[j+1] + 0.11*d[j+2]); hist[g[i]]++; }
+  // Otsu threshold
+  let sum = 0; for (let t=0;t<256;t++) sum += t*hist[t];
+  let sB = 0, wB = 0, best = 0, thr = 100;
+  for (let t=0;t<256;t++){ wB += hist[t]; if (!wB) continue; const wF = N - wB; if (!wF) break; sB += t*hist[t];
+    const mB = sB/wB, mF = (sum-sB)/wF, v = wB*wF*(mB-mF)*(mB-mF); if (v > best){ best = v; thr = t; } }
+  const dark = new Uint8Array(N); for (let i=0;i<N;i++) dark[i] = g[i] <= thr ? 1 : 0;
+  const k = Math.max(1, Math.round(Math.min(w,h)/250));
+  const m = morph2(morph2(dark, w, h, k, false), w, h, k, true);
+  const seen = new Uint8Array(N), stack = new Int32Array(N); let pick = null;
+  for (let st=0; st<N; st++){
+    if (!m[st] || seen[st]) continue;
+    let sp = 0, n = 0, minx = 1e9, maxx = -1, miny = 1e9, maxy = -1; stack[sp++] = st; seen[st] = 1;
+    while (sp){ const i = stack[--sp], x = i % w, y = (i/w)|0; n++;
+      if (x<minx) minx=x; if (x>maxx) maxx=x; if (y<miny) miny=y; if (y>maxy) maxy=y;
+      if (x>0 && m[i-1] && !seen[i-1]){ seen[i-1]=1; stack[sp++]=i-1; }
+      if (x<w-1 && m[i+1] && !seen[i+1]){ seen[i+1]=1; stack[sp++]=i+1; }
+      if (y>0 && m[i-w] && !seen[i-w]){ seen[i-w]=1; stack[sp++]=i-w; }
+      if (y<h-1 && m[i+w] && !seen[i+w]){ seen[i+w]=1; stack[sp++]=i+w; } }
+    const bw = maxx-minx+1, bh = maxy-miny+1, asp = bw/bh, size = (bw+bh)/2, fill = n/(bw*bh);
+    if (minx === 0 || miny === 0 || maxx === w-1 || maxy === h-1) continue;
+    if (asp < 0.7 || asp > 1.43 || size < 0.1*Math.min(w,h) || fill < 0.4) continue;
+    if (!pick || size > pick.size) pick = {size, cx:(minx+maxx+1)/2, cy:(miny+maxy+1)/2, r:size/2, rx:bw/2, ry:bh/2};
+  }
+  if (!pick) return null;
+  return {cx: pick.cx/sc, cy: pick.cy/sc, ppm: (pick.r/sc)/T300.black, ppmx: (pick.rx/sc)/T300.black, ppmy: (pick.ry/sc)/T300.black};
+}
+const loadImage = src => new Promise((res,rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("photo couldn't be read")); i.src = src; });
+// Returns an analysis object ({cx,cy,ppm,w,h,shots,auto}) or null when no target is found.
+async function autoScoreBlob(blob){
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await loadImage(url);
+    const cal = autoCalibrate(img); if (!cal) return null;
+    const pts = await localDetect(img, cal);
+    return {cx:cal.cx, cy:cal.cy, ppm:cal.ppm, ppmx:cal.ppmx, ppmy:cal.ppmy, w:img.naturalWidth, h:img.naturalHeight,
+      shots: pts.map(([x,y]) => ({x:Math.round(x*10)/10, y:Math.round(y*10)/10})), at:Date.now(), auto:true};
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/* ---- plot shots on a drawn ISSF 300m target ---- */
+const plotShots = s => (s.plots||[]).map(pl => ({...pl, st: stats((pl.sh||[]).map(q => ({x:q.x, y:q.y})))}));
+function plotsBlock(s){
+  const list = plotShots(s);
+  const rows = list.map(pl => `<button class="plotrow" data-plot="${esc(s.id)}" data-pp="${esc(pl.p)}" data-ps="${pl.s}">
+      <span class="pos ${esc(pl.p)}">${esc(pl.p)}</span><span>Series ${pl.s+1}</span>
+      <span class="num"><b>${pl.st ? pl.st.total : 0}</b>/${(pl.sh||[]).length*10}${pl.st && pl.st.n > 1 ? ` · group ${cm(pl.st.es)} cm` : ""}${pl.t ? ` · <span class="${pl.tu === "s" && s.timeLimit && pl.t > s.timeLimit ? "overtime" : ""}">${pl.t} ${pl.tu || "min"}${pl.tu === "s" && s.timeLimit && pl.t > s.timeLimit ? " (over time)" : ""}</span>` : ""}${pl.w ? ` · wind ${esc(pl.w)}` : ""}</span><span class="spacer"></span><span class="label">Edit</span></button>`).join("");
+  return `<div class="plots">${rows ? `<div class="label">Plotted on target</div>${rows}` : ""}
+    <button class="plotbtn" data-plot="${esc(s.id)}">${targetIcon()} Plot shots on target</button></div>`;
+}
+const targetIcon = () => `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="10" fill="#fff" stroke="currentColor" stroke-width="1.2"/><circle cx="11" cy="11" r="6" fill="#111827"/><circle cx="11" cy="11" r="3" fill="none" stroke="#fff" stroke-width="1"/><circle cx="11" cy="11" r="1" fill="#ef4444"/></svg>`;
+
+function targetSvg(R, shots, sel){
+  const PAPER = "#f6f4ec", BLACK = "#15171a", ON_B = "#e9e6dc", ON_P = "#1d2125";
+  let g = `<rect x="${-R}" y="${-R}" width="${2*R}" height="${2*R}" fill="${PAPER}"/>`;
+  g += `<circle cx="0" cy="0" r="${T300.black}" fill="${BLACK}"/>`;
+  const lw = Math.max(T300.step*0.016, R/260);
+  for (let k=1;k<=10;k++){ const r = ringR(k); g += `<circle cx="0" cy="0" r="${r}" fill="none" stroke="${r < T300.black - 0.01 ? ON_B : ON_P}" stroke-width="${lw}"/>`; }
+  if (T300.inner > 0) g += `<circle cx="0" cy="0" r="${T300.inner}" fill="none" stroke="${ON_B}" stroke-width="${lw}" stroke-dasharray="${lw*3} ${lw*3}"/>`;
+  const fs = Math.min(22, R/14);
+  // ISSF 300m rifle target: values 1–9 printed in the scoring zones on the diagonals; ring 10 has no number
+  const D = Math.SQRT1_2;
+  for (let k=1;k<=9;k++){
+    const rm = ringR(k) - T300.step/2, col = rm < T300.black ? ON_B : ON_P;
+    for (const [dx,dy] of [[D,D],[-D,D],[D,-D],[-D,-D]])
+      g += `<text x="${dx*rm}" y="${dy*rm + fs*0.36}" font-size="${fs}" text-anchor="middle" fill="${col}" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="600">${k}</text>`;
+  }
+  const hr = Math.max(T300.br, R/90);
+  shots.forEach((q,i) => {
+    const last = i === shots.length-1;
+    g += `<circle cx="${q.x}" cy="${-q.y}" r="${hr}" fill="${last?"#ef4444":"#f59e0b"}" stroke="#fff" stroke-width="${lw*1.6}"/>`;
+    g += `<text x="${q.x + hr*1.3}" y="${-q.y - hr*1.1}" font-size="${Math.max(fs*0.8, Math.min(hr*1.8, R/12))}" fill="#ffd34d" stroke="#000" stroke-width="${lw*2.2}" paint-order="stroke" font-family="IBM Plex Mono,monospace" font-weight="600">${i+1}</text>`;
+  });
+  if (shots.length > 1){
+    const m = stats(shots).mpi, c = R/40;
+    g += `<path d="M${m.x-c} ${-m.y-c}L${m.x+c} ${-m.y+c}M${m.x-c} ${-m.y+c}L${m.x+c} ${-m.y-c}" stroke="#22d3ee" stroke-width="${lw*2.5}"/>`;
+  }
+  return `<svg id="tgt" viewBox="${-R} ${-R} ${2*R} ${2*R}" role="img" aria-label="${T300.name} rifle target. Tap where each shot hit.">${g}</svg>`;
+}
+
+function openPlotter(sessionId, pos, ser){
+  const s = state.sessions.find(x => x.id === sessionId); if (!s) return;
+  useGeom(s);
+  const n = seriesN(s), spr = sprOf(s);
+  const firstEmpty = P => { const i = (s.series?.[P]||[]).slice(0,n).findIndex(v => v === null || v === undefined || v === ""); const used = new Set((s.plots||[]).filter(x=>x.p===P).map(x=>x.s)); if (i >= 0) return i; for (let j=0;j<n;j++) if (!used.has(j)) return j; return 0; };
+  let P = pos || posOf(s)[0][0], S = ser ?? firstEmpty(P), R = T300.zooms[1][0], undo = [];
+  const load = () => ((s.plots||[]).find(x => x.p === P && x.s === S)?.sh || []).map(q => ({x:q.x, y:q.y}));
+  let shots = load();
+  const loadMeta = () => { const pl = (s.plots||[]).find(x => x.p === P && x.s === S); $p("#pWind").value = pl?.w || ""; $p("#pTime").value = pl?.t ?? ""; };
+  const p = sheet(`
+    <div class="row"><h2>Plot shots</h2><span class="spacer"></span><button class="ghost" id="px">Close</button></div>
+    <div class="muted" style="font-size:13px;margin-top:-8px">${esc(shooterLabel(shooterById(s.shooterId)))} · ${esc(fmtDate(s.date))} · ${spr} shots per series</div>
+    <div class="seg" id="pPos">${posOf(s).map(([k,nm]) => `<button type="button" data-k="${k}">${nm}</button>`).join("")}</div>
+    <div class="row">
+      <select id="pSer" style="width:auto">${Array.from({length:n},(_,i)=>`<option value="${i}">Series ${i+1}</option>`).join("")}</select>
+      <span class="spacer"></span>
+      <div class="seg" id="pZoom" style="flex:0 1 auto">${T300.zooms.map(([r,l])=>`<button type="button" data-r="${r}">${l}</button>`).join("")}</div>
+    </div>
+    <div class="livebar" id="pLive"></div>
+    <div class="lastshot" id="pLast"></div>
+    <div class="hint" id="pHint"></div>
+    <div class="tgtwrap" id="tgtWrap"></div>
+    <details class="more"><summary>More: wind and time for this series</summary><div class="fields"><div class="field"><label for="pWind">Wind this series</label><input id="pWind" placeholder="e.g. 3 o'clock, 2–4 m/s"></div><div class="field"><label for="pTime">${evOf(s) === "rapid" ? "Time taken (seconds)" : "Time taken (minutes)"}${evOf(s) === "rapid" && s.timeLimit ? ` · limit ${s.timeLimit} s` : ""}</label><input id="pTime" inputmode="decimal" placeholder="${evOf(s) === "rapid" ? "e.g. 50" : "e.g. 9"}"></div></div></details>
+    <div class="row"><button type="button" id="pUndo">Undo</button><button type="button" class="ghost" id="pClear">Clear</button><span class="spacer"></span><span class="num" id="pCount"></span></div>
+    <div id="pRes" style="display:flex;flex-direction:column;gap:12px"></div>
+    <div class="row"><span class="msg" id="pMsg"></span><span class="spacer"></span><button type="button" class="primary" id="pSave">Save & fill series</button></div>`);
+  p.classList.add("wide");
+  const $p = q => p.querySelector(q);
+  const draw = () => {
+    $p("#tgtWrap").innerHTML = targetSvg(R, shots);
+    p.querySelectorAll("#pPos button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === P));
+    p.querySelectorAll("#pZoom button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.r === R));
+    $p("#pSer").value = S;
+    $p("#pHint").textContent = shots.length >= spr ? `All ${spr} shots plotted. Tap a shot to remove it, or save.` : `Tap where shot ${shots.length+1} of ${spr} hit. Tap a plotted shot to remove it. Use Centre to zoom in on tight groups.`;
+    $p("#pCount").textContent = `${shots.length}/${spr} shots`;
+    { const st2 = stats(shots), lv = $p("#pLive");
+      lv.innerHTML = `<div><div class="label">Score</div><div class="v">${st2 ? st2.total : 0}<small>/${shots.length*10}</small></div></div>
+        <div><div class="label">Group</div><div class="v">${st2 && st2.n > 1 ? cm(st2.es) : "–"}<small> cm</small></div></div>
+        <div><div class="label">MPI</div><div style="font-size:13px;font-weight:600;padding-top:4px">${st2 && st2.n > 1 ? mpiText(st2.mpi) : "–"}</div></div>`;
+      const q = shots[shots.length-1], le = $p("#pLast");
+      if (q){ const d = Math.hypot(q.x, q.y), sc = shotScore(d); le.innerHTML = `Shot ${shots.length}: <b>${sc.int}${sc.x ? " (inner ten)" : ""}</b> · ${sc.dec.toFixed(1)} · <b>${cm(d)} cm</b> from centre${d >= 1 ? `, ${Math.abs(q.x) >= 1 ? cm(Math.abs(q.x)) + " cm " + (q.x > 0 ? "right" : "left") : ""}${Math.abs(q.x) >= 1 && Math.abs(q.y) >= 1 ? " and " : ""}${Math.abs(q.y) >= 1 ? cm(Math.abs(q.y)) + " cm " + (q.y > 0 ? "high" : "low") : ""}` : ""}`; }
+      else le.textContent = "Tap the target where your first shot hit."; }
+    $p("#pUndo").disabled = !undo.length; $p("#pClear").disabled = !shots.length;
+    const st = stats(shots);
+    $p("#pRes").innerHTML = st ? statsBlock(st) + `<div class="grid-scroll"><table class="series">
+      <tr><th>SHOT</th>${st.sc.map((_,i)=>`<th>${i+1}</th>`).join("")}</tr>
+      <tr><th>SCORE</th>${st.sc.map(x=>`<td class="${x.x?"xmark":""}">${x.int}${x.x?"x":""}</td>`).join("")}</tr>
+      <tr><th>DEC</th>${st.sc.map(x=>`<td>${x.dec.toFixed(1)}</td>`).join("")}</tr></table></div>` : `<p class="muted" style="margin:0">No shots plotted yet.</p>`;
+    $p("#pSave").disabled = !shots.length && !(s.plots||[]).some(x => x.p === P && x.s === S);
+    const svg = $p("#tgt");
+    svg.addEventListener("click", e => {
+      const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const q = pt.matrixTransform(svg.getScreenCTM().inverse()), x = q.x, y = -q.y;
+      const hit = shots.findIndex(sh => Math.hypot(sh.x-x, sh.y-y) <= Math.max(T300.br*(T300.key === "300" ? 1.6 : 0.25), R/80));
+      if (hit >= 0){ undo.push(JSON.stringify(shots)); shots.splice(hit,1); }
+      else if (shots.length >= spr){ $p("#pMsg").textContent = `This series already has ${spr} shots.`; return; }
+      else { undo.push(JSON.stringify(shots)); shots.push({x:Math.round(x*10)/10, y:Math.round(y*10)/10}); }
+      $p("#pMsg").textContent = ""; draw();
+    });
+  };
+  p.querySelectorAll("#pPos button").forEach(b => b.onclick = () => { P = b.dataset.k; S = firstEmpty(P); shots = load(); undo = []; draw(); loadMeta(); });
+  $p("#pSer").onchange = () => { S = +$p("#pSer").value; shots = load(); undo = []; draw(); loadMeta(); };
+  p.querySelectorAll("#pZoom button").forEach(b => b.onclick = () => { R = +b.dataset.r; draw(); });
+  $p("#pUndo").onclick = () => { if (undo.length){ shots = JSON.parse(undo.pop()); draw(); } };
+  $p("#pClear").onclick = () => { undo.push(JSON.stringify(shots)); shots = []; draw(); };
+  $p("#px").onclick = closeSheet;
+  $p("#pSave").onclick = async () => {
+    const cur = state.sessions.find(x => x.id === sessionId); if (!cur) return;
+    const st = stats(shots);
+    const old = (cur.plots||[]).find(x => x.p === P && x.s === S);
+    const oldX = old ? (stats(old.sh)?.x || 0) : 0;
+    const plots = (cur.plots||[]).filter(x => !(x.p === P && x.s === S));
+    const tv = parseFloat(($p("#pTime").value||"").replace(",", "."));
+    if (shots.length) plots.push({p:P, s:S, sh:shots.map(q => ({x:q.x, y:q.y})), w:$p("#pWind").value.trim().slice(0,120), t: Number.isFinite(tv) && tv > 0 ? tv : null, tu: evOf(cur) === "rapid" ? "s" : "min", at:Date.now()});
+    const series = JSON.parse(JSON.stringify(cur.series || {}));
+    for (const [kk] of POS){ series[kk] = (series[kk]||[]).slice(0,n); while (series[kk].length < n) series[kk].push(null); }
+    series[P][S] = st ? (isAR(cur) ? Math.round(st.dec*10)/10 : st.total) : null;
+    const x = {...(cur.x||{})}; x[P] = Math.max(0, (Number(x[P])||0) - oldX + (st?.x || 0));
+    const upd = {plots, series, x, updatedAt: Date.now()};
+    if (isGroup(cur) && st && st.n > 1) upd.group = {...(cur.group||{}), [P]: Math.round(st.es)/10};
+    $p("#pSave").disabled = true;
+    try {
+      await state.db.collection("sessions").doc(sessionId).update(upd); closeSheet();
+      toast(st ? `Saved · ${POS.find(q=>q[0]===P)[1]} series ${S+1} = ${st.total}${upd.group ? ` · group ${cm(st.es)} cm` : ""}` : "Plot removed", 3500);
+    } catch(e){ $p("#pMsg").textContent = "Couldn't save: " + (e.message || e.code || "try again"); $p("#pSave").disabled = false; }
+  };
+  draw(); loadMeta();
+}
+
+
+/* ---- goals, squad comparison, shot-order analysis ---- */
+const recent = (ss, days) => { const cut = new Date(Date.now() - days*864e5).toISOString().slice(0,10); return ss.filter(s => (s.date||"") >= cut); };
+function avgPerShot(list){ let t = 0, n = 0; list.forEach(s => { const c = calc(s); t += c.total; n += c.shots; }); return n ? t/n : null; }
+function posAvgOf(list, k){ let t = 0, n = 0; list.forEach(s => { const c = calc(s); if (c.pos[k].shots){ t += c.pos[k].total; n += c.pos[k].shots; } }); return n ? t/n : null; }
+function bestGroupCm(list){ let b = null; list.forEach(s => POS.forEach(([k]) => { const v = Number(s.group?.[k]); if (v > 0 && (b === null || v < b)) b = v; })); return b; }
+function goalsCard(sh, ss){
+  const ga = Number(sh.goalAvg) || null, gg = Number(sh.goalGroup) || null;
+  if (!ga && !gg) return "";
+  const last5 = ss.filter(s => !isGroup(s)).slice(0,5), cur = avgPerShot(last5), bg = bestGroupCm(ss.slice(0,10));
+  const bar = (v, goal, lowerBetter) => { if (v === null) return `<span class="muted">No data yet</span>`;
+    const ok = lowerBetter ? v <= goal : v >= goal, pct = lowerBetter ? Math.min(100, goal/v*100) : Math.min(100, Math.max(0, (v-7)/(goal-7)*100));
+    return `<div class="track"><div class="fill" style="width:${pct}%;background:var(${ok?"--good":"--accent"})"></div></div><span class="num">${lowerBetter ? v.toFixed(1)+" cm" : v.toFixed(2)}</span>`; };
+  return `<div class="card"><div class="row"><h2>Goals</h2></div>
+    ${ga ? `<div class="goalrow"><span>Average per shot <span class="muted">(last 5 sessions) · goal ${ga.toFixed(2)}</span></span>${bar(cur, ga, false)}</div>` : ""}
+    ${gg ? `<div class="goalrow"><span>Best group <span class="muted">(last 10 sessions) · goal ${gg.toFixed(1)} cm</span></span>${bar(bg, gg, true)}</div>` : ""}</div>`;
+}
+function shotOrderCard(ss){
+  const seqs = []; ss.forEach(s => { useGeom(s); (s.plots||[]).forEach(pl => { if ((pl.sh||[]).length >= 3) seqs.push(pl.sh.map(q => shotScore(Math.hypot(q.x,q.y)).dec)); }); });
+  if (!seqs.length) return "";
+  const L = Math.max(...seqs.map(q => q.length)), rows = [];
+  for (let i=0;i<L;i++){ const v = seqs.map(q => q[i]).filter(x => x !== undefined); if (v.length) rows.push([i+1, v.reduce((a,b)=>a+b,0)/v.length, v.length]); }
+  const all = rows.reduce((a,r)=>a+r[1],0)/rows.length;
+  const first = seqs.flatMap(q => q.slice(0,3)), last = seqs.flatMap(q => q.slice(-3));
+  const fa = first.reduce((a,b)=>a+b,0)/first.length, la = last.reduce((a,b)=>a+b,0)/last.length;
+  const note = la < fa - 0.15 ? `Scores drop towards the end of a series (first 3 shots ${fa.toFixed(2)}, last 3 ${la.toFixed(2)}). Look at fatigue, hold and breathing late in the series.`
+    : fa < la - 0.15 ? `Slow start: the first 3 shots average ${fa.toFixed(2)} against ${la.toFixed(2)} for the last 3. Look at the settling-in routine.` : `Even through the series (first 3 shots ${fa.toFixed(2)}, last 3 ${la.toFixed(2)}).`;
+  return `<div class="card"><div class="row"><h2>By shot number</h2><span class="spacer"></span><span class="label">${seqs.length} plotted series</span></div>
+    <div class="posbars">${rows.map(([i,v]) => `<div class="posbar"><span class="num" style="font-size:12px">${i}</span><div class="track"><div class="fill" style="width:${Math.max(0,(v-7)/3.9*100)}%;background:var(${v < all - 0.2 ? "--accent" : "--p"})"></div></div><span class="num" style="text-align:right">${v.toFixed(2)}</span></div>`).join("")}</div>
+    <p style="margin:0;font-size:14px">${note}</p><p class="label" style="margin:0">Decimal average per shot · bar scale 7.0 – 10.9 · from shots plotted on the target</p></div>`;
+}
+
+/* ---- reminder: sessions not yet sent to the coach ---- */
+function unsentBanner(){
+  if (MODE === "coach") return "";
+  const n = state.sessions.filter(s => !s.sentAt || (s.updatedAt||0) > s.sentAt + 5000).length;
+  if (!n) return "";
+  return `<div class="banner"><span><b>${n} session${n>1?"s":""}</b> not sent to your coach yet. Open ${n>1?"each one":"it"} (marked <b>Not sent</b>) and tap Submit to coach.</span></div>`;
+}
+/* ---- backup reminder ---- */
+const lastBackup = () => { try { return Number(localStorage.getItem("rc-lastBackup")) || 0; } catch(e){ return 0; } };
+function backupBanner(){
+  if (!state.sessions.length) return "";
+  const lb = lastBackup(), changed = state.sessions.filter(s => (s.updatedAt||0) > lb).length;
+  if (!changed || (lb && changed < 3 && Date.now() - lb < 7*864e5)) return "";
+  return `<div class="banner"><span>${lb ? `${changed} session${changed>1?"s":""} changed since your last backup.` : "Your records are only on this phone and haven't been backed up yet."}</span><span class="spacer"></span><button id="bkNow">Back up now</button></div>`;
+}
+
+
+/* ---- CSV export ---- */
+function sessionsCsv(){
+  const q = v => { const t = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g,'""') + '"' : t; };
+  const MAXS = 8, head = ["Shooter","ID","Date","Event","Type","Format","Shots per series"];
+  POS.forEach(([k]) => { for (let i=1;i<=MAXS;i++) head.push(k+i); head.push(k+" total", k+" inner 10s", k+" group cm"); });
+  head.push("Total","Max","Range","Wind","Light","Temperature","Time limit (s)","Coach remarks","Shooter notes","Went well","Needs work","Next action","Source");
+  const rows = [head.join(",")];
+  [...state.sessions].sort((a,b) => (shooterLabel(shooterById(a.shooterId))).localeCompare(shooterLabel(shooterById(b.shooterId))) || (a.date||"").localeCompare(b.date||"")).forEach(s => {
+    const sh = shooterById(s.shooterId) || {}, c = calc(s);
+    const r = [sh.name, sh.serviceNo, s.date, discOf(s).name + (discKey(s) === "300-3p" && evOf(s) === "rapid" ? " (Military Rapid)" : ""), kindLabel(s.kind), discLabel(s), sprOf(s)];
+    POS.forEach(([k]) => { for (let i=0;i<MAXS;i++) r.push(s.series?.[k]?.[i] ?? ""); r.push(c.pos[k].total, s.x?.[k] ?? "", s.group?.[k] ?? ""); });
+    r.push(c.total, c.max, s.range, s.wind, s.light, s.temp, s.timeLimit ?? "", s.coachRemarks, s.shooterRemarks, s.review?.well || "", s.review?.work || "", s.review?.action || "", s.source?.kind === "shooter" ? "Shooter app" : "");
+    rows.push(r.map(q).join(","));
+  });
+  return "﻿" + rows.join("\n");
+}
+
+/* ---- quick start: new session straight into the plotter ---- */
+const quickTarget = () => `<svg viewBox="-110 -110 220 220" aria-hidden="true"><circle r="105" fill="#f6f4ec" stroke="#1d2125" stroke-width="2"/>${[90,75].map(r=>`<circle r="${r}" fill="none" stroke="#1d2125" stroke-width="1.5"/>`).join("")}<circle r="60" fill="#15171a"/>${[45,30,15].map(r=>`<circle r="${r}" fill="none" stroke="#e9e6dc" stroke-width="1.5"/>`).join("")}<circle cx="12" cy="-8" r="4.5" fill="#f59e0b" stroke="#fff"/><circle cx="-6" cy="10" r="4.5" fill="#ef4444" stroke="#fff"/></svg>`;
+async function quickPlot(shooterId){
+  if (!state.shooters.length) return openShooterForm();
+  const h = location.hash.slice(1);
+  const pick = shooterId || (h.startsWith("shooter-") ? h.slice(8) : null) || (state.shooters.length === 1 ? state.shooters[0].id : null);
+  if (!pick){
+    const p = sheet(`<div class="row"><h2>Who is shooting?</h2><span class="spacer"></span><button class="ghost" id="qx">Close</button></div>
+      <div class="list">${[...state.shooters].sort((a,b)=>(a.name||"").localeCompare(b.name||"")).map(sh => `<button class="item" data-q="${esc(sh.id)}"><span class="name">${esc(shooterLabel(sh))}</span><span class="sub">${sh.serviceNo ? "ID " + esc(sh.serviceNo) : ""}</span></button>`).join("")}</div>`);
+    p.querySelector("#qx").onclick = closeSheet;
+    p.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { closeSheet(); quickPlot(b.dataset.q); });
+    return;
+  }
+  const last = sessionsFor(pick)[0];
+  const id = uid(), now = Date.now();
+  const doc = {shooterId: pick, date: today(), kind: "Practice", disc: last ? discKey(last) : "50-3p", perPos: last ? perPosOf(last) : 20, dgeom: last?.dgeom || null, dpos: last?.dpos || null, files: [], event: last ? evOf(last) : "slow", timeLimit: last?.timeLimit ?? null,
+    format: last?.format || "3x40", spr: last ? sprOf(last) : 10, group: {K:null,P:null,S:null},
+    series: {K:[],P:[],S:[]}, x: {K:null,P:null,S:null}, photos: [], plots: [], range:"", wind:"", light:"", temp:"", coachRemarks:"", shooterRemarks:"", createdAt: now, updatedAt: now};
+  const todays = sessionsFor(pick).find(s => s.date === today() && !s.sentAt);
+  const useId = todays ? todays.id : id;
+  try {
+    if (!todays) await state.db.collection("sessions").doc(id).set(doc);
+    if (location.hash !== "#shooter-" + pick) location.hash = "shooter-" + pick;
+    setTimeout(() => openPlotter(useId), 80);
+  } catch(e){ toast("Couldn't start: " + (e.message || e)); }
+}
+
+/* ---- shooter shot pattern ---- */
+let patFilter = "all", patView = "dots";
+function shooterShots(ss){
+  const out = [];
+  ss.forEach(s => (s.photos||[]).forEach(p => anToMm(p.an).forEach(q => out.push({...q, pos:p.pos}))));
+  ss.forEach(s => (s.plots||[]).forEach(pl => (pl.sh||[]).forEach(q => out.push({x:q.x, y:q.y, pos:pl.p}))));
+  return out;
+}
+function patternCard(ss){
+  const all = shooterShots(ss); if (!all.length) return "";
+  const pts = patFilter === "all" ? all : all.filter(q => q.pos === patFilter);
+  const st = stats(pts);
+  const opts = [["all","All"],...POS.map(([k,nm])=>[k,nm])];
+  return `<div class="card">
+    <div class="row"><h2>Shot pattern</h2><span class="spacer"></span><span class="label">${all.length} analysed shots</span></div>
+    <div class="seg" id="patSeg">${opts.map(([k,nm])=>`<button type="button" data-p="${k}" aria-pressed="${patFilter===k}">${nm}</button>`).join("")}</div>
+    <div class="seg" id="patView" style="align-self:flex-start">${[["dots","Shots"],["heat","Heat map"]].map(([k,nm])=>`<button type="button" data-v="${k}" aria-pressed="${patView===k}">${nm}</button>`).join("")}</div>
+    ${st ? `<div class="patwrap"><div>${patternSvg(pts)}</div><div style="display:flex;flex-direction:column;gap:12px;min-width:0">${statsBlock(st,{avg:true})}</div></div>`
+         : `<p class="muted" style="margin:0">No analysed shots in this position yet.</p>`}
+  </div>`;
+}
+function patternSvg(pts){
+  const S = 300, far = Math.max(...pts.map(q=>Math.hypot(q.x,q.y)));
+  const R = Math.min(ringR(1)*1.04, Math.max(T300.black*0.43, far*1.15)), k = (S/2-6)/R, c = S/2;
+  let g = `<rect width="${S}" height="${S}" fill="var(--tgt-paper)"/><circle cx="${c}" cy="${c}" r="${T300.black*k}" fill="var(--tgt-black)"/>`;
+  for (let ring=1; ring<=10; ring++){
+    const r = ringR(ring)*k; if (r > S) continue; const inB = ringR(ring) <= T300.black + 0.01;
+    g += `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="var(${inB?"--tgt-ring-on-black":"--tgt-ring-on-paper"})" stroke-width="1"/>`;
+    if (ring < 10) g += `<text x="${c+0.5*(r+ringR(ring+1)*k)}" y="${c+4}" font-size="9" text-anchor="middle" fill="var(${inB?"--tgt-ring-on-black":"--tgt-ring-on-paper"})" font-family="IBM Plex Mono,monospace">${ring}</text>`;
+  }
+  if (T300.inner > 0) g += `<circle cx="${c}" cy="${c}" r="${T300.inner*k}" fill="none" stroke="var(--tgt-ring-on-black)" stroke-dasharray="2 2"/>`;
+  const col = {K:"--k",P:"--p",S:"--s"};
+  if (patView === "heat"){
+    const hr = Math.max(10, 28*k), op = Math.min(0.5, Math.max(0.08, 3/Math.sqrt(pts.length)));
+    g += `<defs><radialGradient id="hg"><stop offset="0" stop-color="#ff2d00" stop-opacity="1"/><stop offset=".45" stop-color="#ffb000" stop-opacity=".7"/><stop offset="1" stop-color="#ffe600" stop-opacity="0"/></radialGradient></defs><g style="mix-blend-mode:screen">`;
+    pts.forEach(q => { g += `<circle cx="${c+q.x*k}" cy="${c-q.y*k}" r="${hr}" fill="url(#hg)" opacity="${op}"/>`; });
+    g += `</g>`;
+  } else pts.forEach(q => { g += `<circle cx="${c+q.x*k}" cy="${c-q.y*k}" r="${Math.max(2.5,T300.br*k)}" fill="var(${col[q.pos]||"--accent"})" stroke="#fff" stroke-width="1"/>`; });
+  const m = stats(pts).mpi, x = c+m.x*k, y = c-m.y*k;
+  g += `<path d="M${x-7} ${y-7}L${x+7} ${y+7}M${x-7} ${y+7}L${x+7} ${y-7}" stroke="#ffd400" stroke-width="3"/>`;
+  return `<svg viewBox="0 0 ${S} ${S}" role="img" aria-label="All analysed shots plotted on the target, yellow cross marks the MPI">${g}</svg>`;
+}
+
+/* ---- on-device storage (IndexedDB) ---- */
+const blobUrls = new Map();
+const idb = {
+  db: null,
+  open(){ return new Promise((res,rej)=>{ const r = indexedDB.open(MODE === "coach" ? "range-card-coach" : "range-card-300m", 1);
+    r.onupgradeneeded = () => { const d = r.result; ["shooters","sessions","photos"].forEach(n => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); }); };
+    r.onsuccess = () => { this.db = r.result; res(); }; r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("storage is busy in another tab")); }); },
+  write(store, fn){ return new Promise((res,rej)=>{ const t = this.db.transaction(store, "readwrite"); fn(t.objectStore(store));
+    t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error("the phone's storage may be full")); }); },
+  getAll(store){ return new Promise((res,rej)=>{ const t = this.db.transaction(store); const os = t.objectStore(store); const ks = os.getAllKeys(), vs = os.getAll();
+    t.oncomplete = () => res(ks.result.map((k,i)=>[k, vs.result[i]])); t.onerror = () => rej(t.error); }); }
+};
+const listeners = {shooters:[], sessions:[]};
+const cache = {shooters:new Map(), sessions:new Map()};
+const snapOf = name => ({docs: [...cache[name]].map(([id,v]) => ({id, data: () => v}))});
+const emit = name => listeners[name].forEach(f => f(snapOf(name)));
+const localDb = { collection(name){ return {
+  onSnapshot(cb){ listeners[name].push(cb); cb(snapOf(name)); return () => {}; },
+  doc(id){ return {
+    async set(data){ const v = JSON.parse(JSON.stringify(data)); await idb.write(name, os => os.put(v, id)); cache[name].set(id, v); emit(name); },
+    async update(data){ const v = {...(cache[name].get(id)||{}), ...JSON.parse(JSON.stringify(data))}; await idb.write(name, os => os.put(v, id)); cache[name].set(id, v); emit(name); },
+    async delete(){ await idb.write(name, os => os.delete(id)); cache[name].delete(id); emit(name); }
+  }; } }; } };
+const localAssets = {
+  async upload(blob){ const id = uid(); await idb.write("photos", os => os.put(blob, id)); blobUrls.set(id, URL.createObjectURL(blob)); return {id}; },
+  async delete(id){ await idb.write("photos", os => os.delete(id)); const u = blobUrls.get(id); if (u) URL.revokeObjectURL(u); blobUrls.delete(id); }
+};
+
+/* ---- backup / restore ---- */
+const blobToDataUrl = b => new Promise((res,rej)=>{ const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+async function exportBackup(){
+  try {
+    toast("Preparing backup…");
+    const photos = [];
+    for (const [k,v] of await idb.getAll("photos")) photos.push([k, await blobToDataUrl(v)]);
+    const data = {app:"range-card-300m", version:1, exported:new Date().toISOString(), shooters:[...cache.shooters], sessions:[...cache.sessions], photos};
+    const name = `range-card-backup-${today()}.json`;
+    const blob = new Blob([JSON.stringify(data)], {type:"application/json"});
+    const file = new File([blob], name, {type:"application/json"});
+    if (navigator.canShare && navigator.canShare({files:[file]})) {
+      try { await navigator.share({files:[file], title:"Range Card records", text:"Range Card backup " + today()}); try { localStorage.setItem("rc-lastBackup", String(Date.now())); } catch(_){} toast("Backup shared"); route(); return; }
+      catch(e){ if (e && e.name === "AbortError") return; }
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    try { localStorage.setItem("rc-lastBackup", String(Date.now())); } catch(_){}
+    toast("Backup saved to Downloads. Send that file to your coach."); route();
+  } catch(e){ toast("Backup failed: " + (e.message || e)); }
+}
+async function importBackup(file){
+  try {
+    const data = JSON.parse(await file.text());
+    if (data?.app !== "range-card-300m") throw new Error("this isn't a Range Card backup file");
+    toast("Restoring…");
+    await idb.write("shooters", os => (data.shooters||[]).forEach(([k,v]) => os.put(v,k)));
+    await idb.write("sessions", os => (data.sessions||[]).forEach(([k,v]) => os.put(v,k)));
+    for (const [k,u] of (data.photos||[])) { const b = await (await fetch(u)).blob(); await idb.write("photos", os => os.put(b,k)); }
+    toast("Restored. Reloading…"); setTimeout(() => location.reload(), 800);
+  } catch(e){ toast("Restore failed: " + (e.message || e)); }
+}
+function wireBackup(){
+  const o = $("#bkOut"), i = $("#bkIn");
+  if (o) o.onclick = exportBackup;
+  const ib = $("#instBtn"); if (ib) { ib.hidden = !installEvt; ib.onclick = async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch(e){} installEvt = null; ib.hidden = true; }; }
+  if (i) i.onchange = () => { if (i.files[0]) importBackup(i.files[0]); i.value = ""; };
+}
+
+/* ---- on-device hole detection ---- */
+function morph(m, size, k, erode){
+  const S = size+1, I = new Int32Array(S*S);
+  for (let y=0;y<size;y++){ let row = 0; for (let x=0;x<size;x++){ row += m[y*size+x]; I[(y+1)*S+x+1] = I[y*S+x+1] + row; } }
+  const out = new Uint8Array(size*size);
+  for (let y=0;y<size;y++){ const y0 = Math.max(0,y-k), y1 = Math.min(size,y+k+1);
+    for (let x=0;x<size;x++){ const x0 = Math.max(0,x-k), x1 = Math.min(size,x+k+1);
+      const c = I[y1*S+x1] - I[y0*S+x1] - I[y1*S+x0] + I[y0*S+x0];
+      out[y*size+x] = erode ? (c === (y1-y0)*(x1-x0) ? 1 : 0) : (c > 0 ? 1 : 0); } }
+  return out;
+}
+async function localDetect(img, a){
+  const G = T300, sF = G.black/300, A1 = Math.PI*G.br*G.br;
+  const s = Math.min(1, (1.6*3.9/G.br)/a.ppm), pm = a.ppm*s, R = Math.ceil(510*sF*pm), size = 2*R;
+  const cv = document.createElement("canvas"); cv.width = cv.height = size;
+  const ctx = cv.getContext("2d", {willReadFrequently:true});
+  ctx.drawImage(img, R - a.cx*s, R - a.cy*s, img.naturalWidth*s, img.naturalHeight*s);
+  const d = ctx.getImageData(0,0,size,size).data, N = size*size;
+  const g = new Float32Array(N), zone = new Uint8Array(N), bl = [], wh = [];
+  for (let y=0;y<size;y++) for (let x=0;x<size;x++){
+    const i = y*size+x, j = i*4; if (d[j+3] < 250) continue;
+    g[i] = 0.3*d[j] + 0.59*d[j+1] + 0.11*d[j+2];
+    const r = Math.hypot(x+0.5-R, y+0.5-R)/pm;
+    if (r < 294*sF){ zone[i] = 1; if ((x*7+y) % 11 === 0) bl.push(g[i]); }
+    else if (r > 306*sF && r < 505*sF){ zone[i] = 2; if ((x*7+y) % 11 === 0) wh.push(g[i]); }
+  }
+  const med = arr => { if (!arr.length) return null; arr.sort((p,q)=>p-q); return arr[arr.length>>1]; };
+  const bM = med(bl) ?? 30, wM = med(wh) ?? 220, span = Math.max(50, wM - bM);
+  const m = new Uint8Array(N);
+  for (let i=0;i<N;i++){ if (zone[i]===1 && g[i] > bM + 0.4*span) m[i] = 1; else if (zone[i]===2 && g[i] < wM - 0.4*span) m[i] = 1; }
+  const k = Math.max(1, Math.round(0.41*G.br*pm));
+  const mask = morph(morph(m, size, k, true), size, k, false);
+  const seen = new Uint8Array(N), stack = new Int32Array(N), found = [];
+  for (let st=0; st<N; st++){
+    if (!mask[st] || seen[st]) continue;
+    let sp = 0, n = 0, minx = 1e9, maxx = -1, miny = 1e9, maxy = -1; const px = [];
+    stack[sp++] = st; seen[st] = 1;
+    while (sp){ const i = stack[--sp], x = i % size, y = (i/size)|0; n++; px.push(x,y);
+      if (x<minx) minx=x; if (x>maxx) maxx=x; if (y<miny) miny=y; if (y>maxy) maxy=y;
+      for (const q of [i-1, i+1, i-size, i+size]) { if (q<0 || q>=N || seen[q] || !mask[q]) continue; if ((q===i-1 && x===0) || (q===i+1 && x===size-1)) continue; seen[q] = 1; stack[sp++] = q; } }
+    const area = n/(pm*pm); if (area < 0.31*A1 || area > 10.5*A1) continue;
+    const bw = maxx-minx+1, bh = maxy-miny+1, fill = n/(bw*bh), asp = bw/bh;
+    let cx = 0, cy = 0; for (let t=0;t<px.length;t+=2){ cx += px[t]; cy += px[t+1]; } cx /= n; cy /= n;
+    const xm = (cx+0.5-R)/pm, ym = (cy+0.5-R)/pm, rr = Math.hypot(xm,ym);
+    if (fill < 0.4) continue;
+    const nearAxis = Math.min(Math.abs(xm), Math.abs(ym)) < 22*sF && rr > 60*sF;
+    if (nearAxis && (fill < 0.62 || asp < 0.7 || asp > 1.45)) continue;
+    const cnt = area < 1.9*A1 ? 1 : Math.min(5, Math.round(area/(1.15*A1)));
+    if (cnt === 1) { found.push([cx,cy]); continue; }
+    let cs = Array.from({length:cnt}, (_,c) => { const t = Math.floor((c+0.5)/cnt*n)*2; return [px[t], px[t+1]]; });
+    for (let it=0; it<10; it++){
+      const acc = cs.map(() => [0,0,0]);
+      for (let t=0;t<px.length;t+=2){ let b = 0, bd = 1e18; cs.forEach((c,ci) => { const dd = (px[t]-c[0])**2 + (px[t+1]-c[1])**2; if (dd < bd){ bd = dd; b = ci; } }); acc[b][0] += px[t]; acc[b][1] += px[t+1]; acc[b][2]++; }
+      cs = cs.map((c,ci) => acc[ci][2] ? [acc[ci][0]/acc[ci][2], acc[ci][1]/acc[ci][2]] : c);
+    }
+    cs.forEach(c => found.push(c));
+  }
+  return found.map(([x,y]) => [a.cx + (x+0.5-R)/s, a.cy + (y+0.5-R)/s]);
+}
+
+/* ---- submit a session to the coach (Tally form) ---- */
+const SUBMIT_FORM = "https://tally.so/r/1WWRz1";
+const normId = v => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+async function codeFor(id, mob){
+  const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("RC300|be72e4035a5c6022|" + normId(id) + "|" + normMob(mob))));
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c = ""; for (let i = 0; i < 6; i++) c += A[b[i] % 32]; return c;
+}
+function b64url(str){ const bytes = new TextEncoder().encode(str); let bin = ""; bytes.forEach(b => bin += String.fromCharCode(b)); return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+function sessionPayload(s, prec){
+  const sh = shooterById(s.shooterId) || {};
+  const r = v => Math.round(v*prec)/prec;
+  const a = (s.photos||[]).filter(p => p.an?.ppm && p.an.shots?.length).map(p => ({p: p.pos||"-", s: Number.isInteger(p.series) ? p.series : null, sh: anToMm(p.an).map(q => [r(q.x), r(q.y)])}))
+    .concat((s.plots||[]).filter(pl => pl.sh?.length).map(pl => ({p: pl.p, s: pl.s, sh: pl.sh.map(q => [r(q.x), r(q.y)])})));
+  return {v:2, dk:discKey(s), pp:perPosOf(s), dg:s.dgeom||null, dp:s.dpos||null, rv:s.review||null, mb:sh.mobile||"", sid:s.id, u:s.updatedAt||Date.now(), shId:sh.id, n:sh.name||"", i:sh.serviceNo||"", rf:sh.rifle||"",
+    d:s.date, k:s.kind, ev:evOf(s), tl:s.timeLimit ?? null, f:s.format, spr:sprOf(s), g:s.group, cd:(shooterById(s.shooterId)||{}).coachCode||"", s:s.series, x:s.x, r:s.range, w:s.wind, l:s.light, t:s.temp, m:s.shooterRemarks, c:s.coachRemarks, a};
+}
+async function submitToCoach(id){
+  const s = state.sessions.find(x => x.id === id); if (!s) return;
+  const shc = shooterById(s.shooterId);
+  if (!shc?.approved) { toast("Not approved yet. Tap Edit on the shooter and enter the approval code from your coach.", 5000); return; }
+  let rc = "RC1." + b64url(JSON.stringify(sessionPayload(s, 10)));
+  if (rc.length > 6000) rc = "RC1." + b64url(JSON.stringify(sessionPayload(s, 1)));
+  const sh = shooterById(s.shooterId);
+  const url = SUBMIT_FORM + "?rc=" + encodeURIComponent(rc) + "&shooter=" + encodeURIComponent(sh?.name || "");
+  const c = calc(s);
+  const p = sheet(`<div class="row"><h2>Submit to coach</h2><span class="spacer"></span><button class="ghost" id="sx">Close</button></div>
+    <p style="margin:0">${esc(shooterLabel(sh))} · ${esc(fmtDate(s.date))} · <b class="num">${c.total}</b>/${c.max}</p>
+    <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px">
+      <li>Tap <b>Open submit form</b>.</li><li>Add target photos if your coach asks.</li><li>Tap <b>Submit to coach</b> on the form.</li></ol>
+    <a class="btn primary" id="sGo" href="${esc(url)}" target="_blank" rel="noopener" style="justify-content:center;text-decoration:none;font-size:17px;min-height:52px">Open submit form</a>
+    <p class="msg" style="margin:0">Your scores are already filled in on the form.</p>`);
+  p.querySelector("#sx").onclick = closeSheet;
+  p.querySelector("#sGo").addEventListener("click", async () => {
+    try { await state.db.collection("sessions").doc(id).update({sentAt: Date.now()}); } catch(e){}
+    setTimeout(closeSheet, 400);
+  });
+}
+
+/* ---- installable app ---- */
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; const ib = $("#instBtn"); if (ib) ib.hidden = false; });
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* ==== Phase 1: events, targets, Log flow, tabs, coach sync ==== */
+
+/* ---- Event presets ---- */
+const DISC = {
+  "10ar":   {name:"10m Air Rifle",    short:"10m AR",     geom:"10",  pos:["S"],         perPos:[60],    sub:"Standing · 60 shots"},
+  "50-3p":  {name:"50m 3 Positions",  short:"50m 3P",     geom:"50",  pos:["K","P","S"], perPos:[20],    sub:"K · P · S · 3 × 20"},
+  "50pr":   {name:"50m Prone",        short:"50m Prone",  geom:"50",  pos:["P"],         perPos:[60],    sub:"60 shots"},
+  "300-3p": {name:"300m 3 Positions", short:"300m 3P",    geom:"300", pos:["K","P","S"], perPos:[20,40], sub:"3 × 20 · 3 × 40"},
+  "300pr":  {name:"300m Prone",       short:"300m Prone", geom:"300", pos:["P"],         perPos:[60],    sub:"60 shots"},
+  "drill":  {name:"Training drill",   short:"Drill",      geom:null,  pos:null,          perPos:null,    sub:"Set your own shots"}
+};
+const discKey = s => DISC[s?.disc] ? s.disc : "300-3p";
+function discOf(s){
+  const k = discKey(s), d = DISC[k];
+  if (k !== "drill") return d;
+  const dp = Array.isArray(s?.dpos) && s.dpos.length ? s.dpos.filter(x => ["K","P","S"].includes(x)) : ["P"];
+  return {...d, geom: GEOMS[s?.dgeom] ? s.dgeom : "50", pos: dp.length ? dp : ["P"]};
+}
+const posOf = s => POS.filter(([k]) => discOf(s).pos.includes(k));
+const perPosOf = s => Number(s?.perPos) > 0 ? Number(s.perPos) : (FORMATS[s?.format]||FORMATS["3x40"]).perPos;
+const isAR = s => discOf(s).geom === "10";
+const fmtNum = v => Number.isInteger(v) ? String(v) : Number(v).toFixed(1);
+function discLabel(s){
+  const d = discOf(s), pp = posOf(s), per = perPosOf(s);
+  if (isGroup(s)) return `${d.short} · grouping`;
+  return `${d.short} · ${pp.length > 1 ? pp.length + " × " + per : per + " shots"}`;
+}
+
+/* ---- Target geometry (mm) ---- */
+const GEOMS = {
+  "300": {key:"300", name:"300 m", dist:300, r10:50,   step:50,  black:300,   inner:25,  xR:28.9, br:3.9,  moa:87.27,  zooms:[[520,"Full"],[320,"Black"],[170,"Centre"]]},
+  "50":  {key:"50",  name:"50 m",  dist:50,  r10:5.2,  step:8,   black:56.2,  inner:2.5, xR:5.3,  br:2.8,  moa:14.544, zooms:[[82,"Full"],[60,"Black"],[28,"Centre"]]},
+  "10":  {key:"10",  name:"10 m",  dist:10,  r10:0.25, step:2.5, black:15.25, inner:0,   xR:2.0,  br:2.25, moa:2.909,  zooms:[[24,"Full"],[16.5,"Black"],[8,"Centre"]]}
+};
+let CLICK = null;
+const ringR = k => T300.r10 + (10-k)*T300.step;
+function useGeom(s){
+  T300 = GEOMS[discOf(s).geom] || GEOMS["300"];
+  const sh = shooterById(s?.shooterId);
+  CLICK = sh && Number(sh.clickMm) > 0 && Number(sh.clickDist) > 0 ? {mm:Number(sh.clickMm), dist:Number(sh.clickDist)} : null;
+  return T300;
+}
+function clicksFor(mm){
+  if (!CLICK) return null;
+  const perClick = CLICK.mm * T300.dist / CLICK.dist;
+  return perClick > 0 ? Math.round(Math.abs(mm) / perClick) : null;
+}
+
+/* ---- Session kinds ---- */
+const KINDS = [["Practice","Training"],["Match","Match"],["Selection trial","Selection"],["Grouping/zeroing","Grouping prac"]];
+const kindLabel = k => (KINDS.find(x => x[0] === k) || [k, k || "Training"])[1];
+const WELL_CHIPS = ["Natural point of aim","Position","Hold","Trigger","Follow-through","Breathing","Shot plan","Wind reading"];
+const WORK_CHIPS = ["Natural point of aim","Position","Hold","Trigger","Follow-through","Breathing","Shot plan","Wind reading","Time"];
+const E_SYSTEMS = ["Megalink","SIUS","Meyton","DISAG","Other"];
+const guessSys = name => { const n = String(name||"").toLowerCase(); return n.includes("megalink") || n.includes("mlrange") || n.includes("mlshoot") ? "Megalink" : n.includes("sius") ? "SIUS" : n.includes("meyton") ? "Meyton" : n.includes("disag") ? "DISAG" : ""; };
+const rifleLine = sh => (sh?.rifle ? sh.rifle : "Add your rifle") + (Number(sh?.clickMm) > 0 && Number(sh?.clickDist) > 0 ? ` · 1 click = ${sh.clickMm} mm at ${sh.clickDist} m` : " · sight click not set");
+
+/* ---- Log flow ---- */
+let flowResume = null;
+function flowSheet(html){ const p = sheet(html); p.classList.add("flow"); return p; }
+function closeFlow(){ flowResume = null; closeSheet(); }
+function openFlowStep(ctx){
+  const s = state.sessions.find(x => x.id === ctx.sid);
+  if (!s){ flowResume = null; return route(); }
+  if (ctx.step === 4) return flowReview(ctx);
+  if (ctx.step === 5) return flowSubmit(ctx);
+  return isGroup(s) ? flowGroups(ctx) : flowSeries(ctx);
+}
+
+function openLogFlow(shooterId){
+  if (!state.db) return toast("Storage is still opening. Try again in a moment.");
+  if (MODE === "shooter"){ const m = me(); if (!m) return route(); shooterId = m.id; }
+  if (!shooterId){
+    if (!state.shooters.length) return openShooterForm();
+    if (state.shooters.length === 1) shooterId = state.shooters[0].id;
+    else {
+      const p = sheet(`<div class="row"><h2>Who is shooting?</h2><span class="spacer"></span><button class="ghost" id="qx">Close</button></div>
+        <div class="list">${[...state.shooters].sort((a,b)=>(a.name||"").localeCompare(b.name||"")).map(sh => `<button class="item" data-q="${esc(sh.id)}"><span class="name">${esc(shooterLabel(sh))}</span><span class="sub">${sh.serviceNo ? "ID " + esc(sh.serviceNo) : ""}</span></button>`).join("")}</div>`);
+      p.querySelector("#qx").onclick = closeSheet;
+      p.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { $("#sheetRoot").innerHTML = ""; openLogFlow(b.dataset.q); });
+      return;
+    }
+  }
+  const sh = shooterById(shooterId), last = sessionsFor(shooterId)[0];
+  const f = {
+    disc: last ? discKey(last) : "50-3p",
+    kind: last && last.kind ? last.kind : "Practice",
+    perPos: last ? perPosOf(last) : 20,
+    spr: last ? sprOf(last) : 10,
+    event: last ? evOf(last) : "slow", timeLimit: last?.timeLimit ?? null,
+    dgeom: last?.dgeom || "50", dpos: Array.isArray(last?.dpos) && last.dpos.length ? [...last.dpos] : ["P"],
+    range: last?.range || ""
+  };
+  if (isGroup(f)) f.spr = [3,5,10].includes(f.spr) ? f.spr : 5;
+  const fixPer = () => {
+    if (f.disc === "drill") { if (!(f.perPos > 0)) f.perPos = 20; return; }
+    const opts = DISC[f.disc].perPos; if (!opts.includes(f.perPos)) f.perPos = opts[0];
+  };
+  fixPer();
+  const p = flowSheet(`
+    <div class="row"><h2>New session</h2><span class="spacer"></span><button class="ghost" id="lfx">Cancel</button></div>
+    <div class="label" style="margin-top:-8px">Step 1 of 5 · ${esc(shooterLabel(sh))}</div>
+    <div><div class="flabel">Event</div>
+      <div class="tiles" id="lfDisc">${Object.entries(DISC).map(([k,d]) => `<button type="button" class="tile${k==="drill"?" dashed":""}" data-d="${k}"><b>${d.name}</b><span>${d.sub}</span></button>`).join("")}</div></div>
+    <div><div class="flabel">Session type</div>
+      <div class="seg" id="lfKind">${KINDS.map(([v,l]) => `<button type="button" data-k="${esc(v)}" style="padding:10px 4px;font-size:13px">${l}</button>`).join("")}</div></div>
+    <div id="lfOpts" style="display:flex;flex-direction:column;gap:12px"></div>
+    <div><div class="flabel" id="lfSprLbl">Shots per series</div><div class="seg" id="lfSpr"></div></div>
+    <button type="button" class="rowbtn" id="lfRifle"><span><small>Rifle and sight</small><b style="font-weight:600">${esc(rifleLine(sh))}</b></span><span aria-hidden="true">›</span></button>
+    <details class="more"><summary>Range and conditions (optional)</summary><div class="fields">
+      <div class="field"><label for="lf-range">Range</label><input id="lf-range" value="${esc(f.range)}" placeholder="Range name / firing point"></div>
+      <div class="field"><label for="lf-wind">Wind</label><input id="lf-wind" placeholder="e.g. 3 o'clock, 2–4 m/s"></div>
+      <div class="field"><label for="lf-light">Light</label><input id="lf-light" placeholder="e.g. bright, overcast"></div>
+      <div class="field"><label for="lf-temp">Temperature</label><input id="lf-temp" placeholder="e.g. 24°C"></div></div></details>
+    <div class="label" style="text-align:center;text-transform:none;letter-spacing:0">Event, type and rifle are kept from your last session</div>
+    <button type="button" class="primary big" id="lfStart">Start session</button>
+    <div class="err" id="lfErr"></div>`);
+  const $p = q => p.querySelector(q);
+  const drawOpts = () => {
+    p.querySelectorAll("#lfDisc .tile").forEach(b => b.setAttribute("aria-pressed", b.dataset.d === f.disc));
+    p.querySelectorAll("#lfKind button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === f.kind));
+    let h = "";
+    if (f.disc === "300-3p" && !isGroup(f)) h += `
+      <div><div class="flabel">Format</div><div class="seg" id="lfPer">${[20,40].map(v => `<button type="button" data-v="${v}" aria-pressed="${f.perPos===v}">3 × ${v}</button>`).join("")}</div></div>
+      <div><div class="flabel">Event</div><div class="seg" id="lfEv">${Object.entries(EVENTS).map(([k,v]) => `<button type="button" data-e="${k}" aria-pressed="${f.event===k}" style="font-size:13px">${v.replace("3P ","")}</button>`).join("")}</div></div>
+      ${f.event === "rapid" ? `<div class="field"><label for="lf-tl">Time limit per series (seconds)</label><input id="lf-tl" inputmode="numeric" value="${esc(f.timeLimit ?? "")}" placeholder="as set for your match"></div>` : ""}`;
+    if (f.disc === "drill") h += `
+      <div><div class="flabel">Target</div><div class="seg" id="lfGeom">${Object.values(GEOMS).map(g => `<button type="button" data-g="${g.key}" aria-pressed="${f.dgeom===g.key}">${g.name}</button>`).sort().reverse().join("")}</div></div>
+      <div><div class="flabel">Positions</div><div class="seg" id="lfDpos">${POS.map(([k,nm]) => `<button type="button" data-p="${k}" aria-pressed="${f.dpos.includes(k)}">${nm}</button>`).join("")}</div></div>
+      ${isGroup(f) ? "" : `<div class="field"><label for="lf-per">Shots per position</label><input id="lf-per" inputmode="numeric" value="${esc(f.perPos)}"></div>`}`;
+    $p("#lfOpts").innerHTML = h;
+    const sprs = isGroup(f) ? [3,5,10] : [5,10,20];
+    if (!sprs.includes(f.spr)) f.spr = isGroup(f) ? 5 : 10;
+    $p("#lfSprLbl").textContent = isGroup(f) ? "Shots per group" : "Shots per series (one target card)";
+    $p("#lfSpr").innerHTML = sprs.map(v => `<button type="button" data-s="${v}" aria-pressed="${f.spr===v}">${v}</button>`).join("");
+    p.querySelectorAll("#lfSpr button").forEach(b => b.onclick = () => { f.spr = +b.dataset.s; drawOpts(); });
+    p.querySelectorAll("#lfPer button").forEach(b => b.onclick = () => { f.perPos = +b.dataset.v; drawOpts(); });
+    p.querySelectorAll("#lfEv button").forEach(b => b.onclick = () => { f.event = b.dataset.e; drawOpts(); });
+    p.querySelectorAll("#lfGeom button").forEach(b => b.onclick = () => { f.dgeom = b.dataset.g; drawOpts(); });
+    p.querySelectorAll("#lfDpos button").forEach(b => b.onclick = () => { const k = b.dataset.p; f.dpos = f.dpos.includes(k) ? f.dpos.filter(x => x !== k) : POS.map(q=>q[0]).filter(x => x === k || f.dpos.includes(x)); if (!f.dpos.length) f.dpos = [k]; drawOpts(); });
+    const tl = $p("#lf-tl"); if (tl) tl.oninput = () => { const v = parseInt(tl.value, 10); f.timeLimit = v > 0 ? v : null; };
+    const pe = $p("#lf-per"); if (pe) pe.oninput = () => { const v = parseInt(pe.value, 10); f.perPos = v > 0 ? Math.min(200, v) : 0; };
+  };
+  p.querySelectorAll("#lfDisc .tile").forEach(b => b.onclick = () => { f.disc = b.dataset.d; fixPer(); drawOpts(); });
+  p.querySelectorAll("#lfKind button").forEach(b => b.onclick = () => { f.kind = b.dataset.k; drawOpts(); });
+  $p("#lfx").onclick = closeFlow;
+  $p("#lfRifle").onclick = () => { flowResume = null; openShooterForm(sh); };
+  $p("#lfStart").onclick = async () => {
+    const err = $p("#lfErr"); err.textContent = "";
+    if (f.disc === "drill" && !isGroup(f) && !(f.perPos > 0)) { err.textContent = "Enter the shots per position."; return; }
+    const grouping = isGroup(f), id = uid(), now = Date.now();
+    const doc = {shooterId, date: today(), kind: f.kind, disc: f.disc,
+      perPos: grouping ? f.spr*10 : f.perPos, spr: f.spr,
+      dgeom: f.disc === "drill" ? f.dgeom : null, dpos: f.disc === "drill" ? f.dpos : null,
+      event: f.disc === "300-3p" && !grouping ? f.event : "slow",
+      timeLimit: f.disc === "300-3p" && f.event === "rapid" && !grouping ? f.timeLimit : null,
+      format: f.disc === "300-3p" ? (f.perPos === 40 ? "3x40" : "3x20") : null,
+      group:{K:null,P:null,S:null}, series:{K:[],P:[],S:[]}, x:{K:null,P:null,S:null}, photos:[], plots:[], files:[],
+      range: $p("#lf-range").value.trim(), wind: $p("#lf-wind").value.trim(), light: $p("#lf-light").value.trim(), temp: $p("#lf-temp").value.trim(),
+      coachRemarks:"", shooterRemarks:"", review:null, createdAt: now, updatedAt: now};
+    $p("#lfStart").disabled = true;
+    try { await state.db.collection("sessions").doc(id).set(doc); $("#sheetRoot").innerHTML = ""; openFlowStep({sid:id, step:2}); }
+    catch(e){ err.textContent = "Couldn't start: " + (e.message || e); $p("#lfStart").disabled = false; }
+  };
+  drawOpts();
+}
+
+/* shared: add a photo, scored on the phone */
+async function flowAddPhoto(sid, file, P, S, fillScore){
+  const s = state.sessions.find(x => x.id === sid); if (!s || !state.assets) return null;
+  useGeom(s);
+  const blob = await shrink(file);
+  const r = await state.assets.upload(blob);
+  const ph = {id:r.id, pos:P, series:S};
+  let st = null;
+  try { const an = await autoScoreBlob(blob); if (an) { ph.an = an; st = an.shots?.length ? stats(anToMm(an)) : null; } } catch(e){}
+  const cur = state.sessions.find(x => x.id === sid);
+  const upd = {photos:[...(cur.photos||[]), ph], updatedAt: Date.now()};
+  if (st && fillScore){
+    const n = seriesN(cur), series = JSON.parse(JSON.stringify(cur.series || {}));
+    for (const [kk] of POS){ series[kk] = (series[kk]||[]).slice(0,n); while (series[kk].length < n) series[kk].push(null); }
+    if (series[P][S] === null || series[P][S] === undefined || series[P][S] === "") { series[P][S] = isAR(cur) ? Math.round(st.dec*10)/10 : st.total; upd.series = series; upd.x = {...(cur.x||{}), [P]: (Number(cur.x?.[P])||0) + st.x}; }
+  }
+  if (st && isGroup(cur) && st.n > 1) upd.group = {...(cur.group||{}), [P]: Math.round(st.es)/10};
+  await state.db.collection("sessions").doc(sid).update(upd);
+  return {ph, st, idx: upd.photos.length - 1};
+}
+async function flowAddPdf(sid, file, P){
+  const cur = state.sessions.find(x => x.id === sid); if (!cur || !state.assets) return;
+  const r = await state.assets.upload(file);
+  const files = [...(cur.files||[]), {id:r.id, name: String(file.name||"target.pdf").slice(0,80), kind:"pdf", sys: guessSys(file.name), pos:P, at:Date.now()}];
+  await state.db.collection("sessions").doc(sid).update({files, updatedAt: Date.now()});
+}
+function filesBlock(s, editable){
+  const fl = s.files || []; if (!fl.length) return "";
+  return `<div style="display:flex;flex-direction:column;gap:6px"><div class="label">Electronic target sheets</div>${fl.map((f,i) => `<div class="filechip">
+      <a href="${esc(imgSrc(f.id))}" target="_blank" rel="noopener" style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(f.name)}</a>
+      ${editable ? `<select data-sys="${i}" aria-label="Target system for ${esc(f.name)}"><option value="">System?</option>${E_SYSTEMS.map(x => `<option ${x===f.sys?"selected":""}>${x}</option>`).join("")}</select>` : (f.sys ? `<span class="chip">${esc(f.sys)}</span>` : "")}
+    </div>`).join("")}</div>`;
+}
+function wireFiles(root, sid){
+  root.querySelectorAll("[data-sys]").forEach(sel => sel.onchange = async () => {
+    const cur = state.sessions.find(x => x.id === sid); if (!cur) return;
+    const files = (cur.files||[]).map(x => ({...x})); const i = +sel.dataset.sys; if (!files[i]) return;
+    files[i].sys = sel.value; try { await state.db.collection("sessions").doc(sid).update({files, updatedAt: Date.now()}); } catch(e){}
+  });
+}
+
+/* Step 2: series keypad */
+function flowSeries(ctx){
+  let s = state.sessions.find(x => x.id === ctx.sid); if (!s) return;
+  useGeom(s);
+  const n = seriesN(s), spr = sprOf(s), PL = posOf(s), ar = isAR(s), maxV = spr * (ar ? 10.9 : 10);
+  const val = (ss, P, i) => { const v = ss.series?.[P]?.[i]; return v === null || v === undefined || v === "" ? null : Number(v); };
+  const firstOpen = (ss, P) => { for (let i=0;i<n;i++) if (val(ss,P,i) === null) return i; return -1; };
+  let P = ctx.P && PL.some(q => q[0] === ctx.P) ? ctx.P : (PL.find(([k]) => firstOpen(s,k) >= 0) || PL[0])[0];
+  let S = Number.isInteger(ctx.S) ? Math.min(ctx.S, n-1) : Math.max(0, firstOpen(s,P));
+  let buf = "", busy = false;
+  const p = flowSheet(`<div id="fsBody" style="display:flex;flex-direction:column;gap:12px"></div>`);
+  const $p = q => p.querySelector(q);
+  const save = async upd => { upd.updatedAt = Date.now(); await state.db.collection("sessions").doc(ctx.sid).update(upd); s = state.sessions.find(x => x.id === ctx.sid) || s; };
+  const draw = (note) => {
+    s = state.sessions.find(x => x.id === ctx.sid) || s;
+    const c = calc(s), pname = POS.find(q => q[0] === P)[1];
+    const cur = val(s,P,S), shown = buf !== "" ? buf : (cur === null ? "" : fmtNum(cur));
+    const phs = (s.photos||[]).map((ph,i) => ({ph,i})).filter(({ph}) => ph.pos === P && ph.series === S);
+    const pl = (s.plots||[]).find(x => x.p === P && x.s === S);
+    $p("#fsBody").innerHTML = `
+      <div class="row"><div style="flex:1;min-width:0"><h2>${esc(discOf(s).short)} · ${esc(kindLabel(s.kind))}</h2><div class="label">Step 2 of 5 · series entry</div></div>
+        <div style="text-align:right"><div class="num" style="font-size:20px;font-weight:600">${fmtNum(c.total)}</div><div class="label">of ${c.max}</div></div></div>
+      ${PL.length > 1 ? `<div class="posstrip" style="--n:${PL.length}">${PL.map(([k,nm,col]) => { const done = Array.from({length:n},(_,i)=>val(s,k,i)).filter(v => v !== null).length;
+        return `<button type="button" data-pos="${k}" aria-pressed="${k===P}"><span style="color:var(${col});font-weight:600">${nm}</span><small>${done} of ${n}</small></button>`; }).join("")}</div>` : ""}
+      <div class="serchips">${Array.from({length:n},(_,i) => { const v = val(s,P,i); return `<button type="button" data-ser="${i}" aria-pressed="${i===S}"><small>S${i+1}</small>${v === null ? "—" : fmtNum(v)}</button>`; }).join("")}</div>
+      <div class="bigval">
+        <div style="flex:1;min-width:0"><div class="label" style="text-transform:none;letter-spacing:0">${pname} · Series ${S+1} · ${spr} shots</div>
+          <div class="n">${esc(shown) || `<span class="muted">0</span>`}<span class="cur">|</span></div></div>
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+          <div class="label">Inner 10s</div>
+          <div class="stepper"><button type="button" id="xMinus" aria-label="One less inner ten">−</button><b class="num" style="min-width:24px;text-align:center">${Number(s.x?.[P])||0}</b><button type="button" id="xPlus" aria-label="One more inner ten">+</button></div>
+          <div class="label">Avg ${c.pos[P].avg === null ? "—" : c.pos[P].avg.toFixed(2)}</div>
+        </div></div>
+      <div class="acts">
+        <label class="btn" for="fsPhoto">${camIcon()} Photo</label>
+        <button type="button" id="fsPlot">${targetIcon()} Plot</button>
+        <label class="btn" for="fsPdf">${docIcon()} PDF</label>
+      </div>
+      <input type="file" id="fsPhoto" accept="image/*" hidden><input type="file" id="fsPdf" accept="application/pdf,.pdf" hidden>
+      ${phs.length || pl ? `<div class="thumbs" style="grid-template-columns:repeat(auto-fill,minmax(72px,1fr))">${phs.map(({ph,i}) => { const st = ph.an?.ppm && ph.an.shots?.length ? stats(anToMm(ph.an)) : null;
+          return `<button type="button" class="thumb" data-an="${i}" aria-label="Check this photo"><img src="${imgSrc(esc(ph.id))}" alt="Target card"><span class="badge">${st ? st.total : "Score"}</span></button>`; }).join("")}
+        ${pl ? `<button type="button" class="thumb" id="fsPlotted" aria-label="Edit plotted shots" style="display:grid;place-items:center;font-size:12px">${targetIcon()}<span class="badge">${(stats(pl.sh)||{total:0}).total}</span></button>` : ""}</div>` : ""}
+      ${filesBlock(s, true)}
+      <div class="msg ${note && note.bad ? "bad" : "ok"}" aria-live="polite">${esc(note ? note.t : "")}</div>
+      <div class="keypad">${[1,2,3,4,5,6,7,8,9].map(d => `<button type="button" data-key="${d}">${d}</button>`).join("")}
+        <button type="button" class="fn" data-key="${ar ? "." : "del"}">${ar ? "." : "⌫"}</button><button type="button" data-key="0">0</button><button type="button" class="go" data-key="next">Next ›</button></div>
+      <div class="row">${ar ? `<button type="button" data-key="del">⌫ Delete</button>` : ""}<button type="button" class="ghost" id="fsClear">Clear series</button><span class="spacer"></span><button type="button" id="fsDone">Finish ›</button></div>`;
+    p.querySelectorAll("[data-pos]").forEach(b => b.onclick = () => { P = b.dataset.pos; const fo = firstOpen(s,P); S = fo >= 0 ? fo : 0; buf = ""; draw(); });
+    p.querySelectorAll("[data-ser]").forEach(b => b.onclick = () => { S = +b.dataset.ser; buf = ""; draw(); });
+    p.querySelectorAll("[data-key]").forEach(b => b.onclick = () => key(b.dataset.key));
+    $p("#xMinus").onclick = async () => { const v = Math.max(0, (Number(s.x?.[P])||0) - 1); await save({x:{...(s.x||{}), [P]: v}}); draw(); };
+    $p("#xPlus").onclick = async () => { const v = Math.min(n*spr, (Number(s.x?.[P])||0) + 1); await save({x:{...(s.x||{}), [P]: v}}); draw(); };
+    $p("#fsClear").onclick = async () => { buf = ""; await setVal(null); draw({t:`Series ${S+1} cleared`}); };
+    $p("#fsDone").onclick = () => { $("#sheetRoot").innerHTML = ""; openFlowStep({sid:ctx.sid, step:4}); };
+    $p("#fsPlot").onclick = () => { flowResume = {sid:ctx.sid, step:2, P, S}; openPlotter(ctx.sid, P, S); };
+    const pe = $p("#fsPlotted"); if (pe) pe.onclick = () => { flowResume = {sid:ctx.sid, step:2, P, S}; openPlotter(ctx.sid, P, S); };
+    p.querySelectorAll("[data-an]").forEach(b => b.onclick = () => { flowResume = {sid:ctx.sid, step:2, P, S}; openAnalyser(ctx.sid, +b.dataset.an); });
+    $p("#fsPhoto").onchange = async e => { const file = e.target.files[0]; if (!file || busy) return; busy = true; draw({t:"Scoring the photo…"});
+      try { const r = await flowAddPhoto(ctx.sid, file, P, S, true); draw(r && r.st ? {t:`Found ${r.st.n} shots · ${r.st.total}. Tap the photo to check the marks.`} : {t:"Photo saved. The target wasn't found automatically: tap the photo to mark the shots.", bad:true}); }
+      catch(er){ draw({t:"Couldn't save the photo: " + (er.message || er), bad:true}); } finally { busy = false; } };
+    $p("#fsPdf").onchange = async e => { const file = e.target.files[0]; if (!file) return;
+      try { await flowAddPdf(ctx.sid, file, P); draw({t:"Sheet attached. Type the series totals from it on the keypad."}); } catch(er){ draw({t:"Couldn't attach: " + (er.message || er), bad:true}); } };
+    wireFiles(p, ctx.sid);
+  };
+  const setVal = async v => {
+    const series = JSON.parse(JSON.stringify(s.series || {}));
+    for (const [kk] of POS){ series[kk] = (series[kk]||[]).slice(0,n); while (series[kk].length < n) series[kk].push(null); }
+    series[P][S] = v; await save({series});
+  };
+  const advance = () => {
+    if (S + 1 < n && val(s,P,S+1) === null) { S++; return true; }
+    const fo = firstOpen(s,P); if (fo >= 0) { S = fo; return true; }
+    const nx = PL.find(([k]) => firstOpen(s,k) >= 0); if (nx) { P = nx[0]; S = firstOpen(s,P); return true; }
+    return false;
+  };
+  const key = async k => {
+    if (busy) return;
+    if (k === "del") { buf = buf.slice(0,-1); return draw(); }
+    if (k === ".") { if (!buf.includes(".") && buf.length) buf += "."; return draw(); }
+    if (k === "next") {
+      if (buf !== "") {
+        const v = Number(buf);
+        if (!Number.isFinite(v) || v < 0 || v > maxV || (!ar && !Number.isInteger(v))) return draw({t:`A ${spr}-shot series is ${ar ? "0 to " + maxV.toFixed(1) : "a whole number from 0 to " + maxV}.`, bad:true});
+        busy = true; try { await setVal(Math.round(v*10)/10); } catch(e){ busy = false; return draw({t:"Couldn't save: " + (e.message || e), bad:true}); } busy = false; buf = "";
+      }
+      if (!advance()) { toast("All series entered"); $("#sheetRoot").innerHTML = ""; return openFlowStep({sid:ctx.sid, step:4}); }
+      return draw();
+    }
+    if (buf.replace(".","").length >= 4) return;
+    buf = (buf === "0" ? "" : buf) + k; draw();
+  };
+  draw();
+}
+
+/* Step 2 for Grouping prac */
+function flowGroups(ctx){
+  let s = state.sessions.find(x => x.id === ctx.sid); if (!s) return;
+  useGeom(s);
+  const PL = posOf(s), spr = sprOf(s), n = seriesN(s);
+  let P = ctx.P && PL.some(q => q[0] === ctx.P) ? ctx.P : PL[0][0], busy = false;
+  const p = flowSheet(`<div id="fgBody" style="display:flex;flex-direction:column;gap:12px"></div>`);
+  const $p = q => p.querySelector(q);
+  const groups = ss => {
+    const out = [];
+    (ss.plots||[]).filter(pl => pl.p === P && pl.sh?.length).forEach(pl => out.push({s: pl.s, pts: pl.sh.map(q => ({x:q.x, y:q.y})), plot:true}));
+    (ss.photos||[]).forEach((ph,i) => { if (ph.pos === P && ph.an?.ppm && ph.an.shots?.length) out.push({s: ph.series ?? null, pts: anToMm(ph.an), photo:i}); });
+    return out.map(g => ({...g, st: stats(g.pts)})).filter(g => g.st).sort((a,b) => (a.s ?? 99) - (b.s ?? 99));
+  };
+  const nextS = ss => { const used = new Set(); (ss.plots||[]).filter(x => x.p === P).forEach(x => used.add(x.s)); (ss.photos||[]).filter(x => x.pos === P).forEach(x => used.add(x.series)); for (let i=0;i<n;i++) if (!used.has(i)) return i; return n-1; };
+  const draw = note => {
+    s = state.sessions.find(x => x.id === ctx.sid) || s; useGeom(s);
+    const gs = groups(s), last = gs[gs.length-1], best = gs.filter(g => g.st.n > 1).reduce((m,g) => !m || g.st.es < m.st.es ? g : m, null);
+    $p("#fgBody").innerHTML = `
+      <div class="row"><div style="flex:1;min-width:0"><h2>Grouping prac</h2><div class="label">${esc(discOf(s).short)} · ${spr} shots per group · no score kept · step 2 of 5</div></div></div>
+      ${PL.length > 1 ? `<div class="posstrip" style="--n:${PL.length}">${PL.map(([k,nm,col]) => `<button type="button" data-pos="${k}" aria-pressed="${k===P}"><span style="color:var(${col});font-weight:600">${nm}</span></button>`).join("")}</div>` : ""}
+      ${last && last.st.n > 1 ? `<div class="card" style="gap:10px">
+          <div class="row"><b>Group ${(last.s ?? gs.length-1) + 1}</b><span class="spacer"></span><span class="label">${last.st.n} shots</span></div>
+          <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><div class="label">Group size</div><div class="v">${cm(last.st.es)}<small style="font-size:13px"> cm</small></div></div><div><div class="label">Mean radius</div><div class="v">${cm(last.st.mr)}<small style="font-size:13px"> cm</small></div></div></div>
+          <div class="hint"><b>${mpiText(last.st.mpi)}</b><br>${correction(last.st.mpi)}</div></div>`
+        : `<div class="notice">Fire a group, then add it with <b>Plot</b> (tap the hits on a drawn target) or <b>Photo</b> (score the card).</div>`}
+      ${gs.length ? `<div class="list">${gs.map((g,i) => `<button type="button" class="item" data-g="${i}"><span class="name">Group ${(g.s ?? i) + 1}${g === best && gs.length > 1 ? " · best so far" : ""}</span><span class="score"><b style="font-size:18px;${g === best && gs.length > 1 ? "color:var(--good)" : ""}">${g.st.n > 1 ? cm(g.st.es) + " cm" : "1 shot"}</b></span><span class="sub">${g.st.n > 1 ? esc(mpiText(g.st.mpi)) : ""}</span></button>`).join("")}</div>` : ""}
+      <input type="file" id="fgPhoto" accept="image/*" hidden>
+      <div class="msg ${note && note.bad ? "bad" : "ok"}" aria-live="polite">${esc(note ? note.t : "")}</div>
+      <div class="acts"><label class="btn" for="fgPhoto">${camIcon()} Photo</label><button type="button" id="fgPlot">${targetIcon()} Plot</button><button type="button" id="fgDone">Finish ›</button></div>
+      <button type="button" class="primary big" id="fgNext">Next group</button>`;
+    p.querySelectorAll("[data-pos]").forEach(b => b.onclick = () => { P = b.dataset.pos; draw(); });
+    const plotNext = () => { const S = nextS(s); flowResume = {sid:ctx.sid, step:2, P}; openPlotter(ctx.sid, P, S); };
+    $p("#fgPlot").onclick = plotNext; $p("#fgNext").onclick = plotNext;
+    $p("#fgDone").onclick = () => { $("#sheetRoot").innerHTML = ""; openFlowStep({sid:ctx.sid, step:4}); };
+    p.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { const g = gs[+b.dataset.g]; flowResume = {sid:ctx.sid, step:2, P};
+      if (g.plot) openPlotter(ctx.sid, P, g.s); else openAnalyser(ctx.sid, g.photo); });
+    $p("#fgPhoto").onchange = async e => { const file = e.target.files[0]; if (!file || busy) return; busy = true; draw({t:"Scoring the photo…"});
+      try { const r = await flowAddPhoto(ctx.sid, file, P, nextS(s), false); draw(r && r.st ? {t:`Found ${r.st.n} shots. Tap the group to check the marks.`} : {t:"Photo saved. Tap the group to mark the shots by hand.", bad:true}); }
+      catch(er){ draw({t:"Couldn't save the photo: " + (er.message || er), bad:true}); } finally { busy = false; } };
+  };
+  draw();
+}
+
+/* Step 4: review */
+function flowReview(ctx){
+  const s = state.sessions.find(x => x.id === ctx.sid); if (!s) return;
+  useGeom(s);
+  const c = calc(s), rv = s.review || {}, grouping = isGroup(s);
+  const bestG = grouping ? bestGroupCm([s]) : null;
+  const p = flowSheet(`
+    <div class="row"><div style="flex:1"><h2>Review</h2><div class="label">Step 4 of 5 · about a minute</div></div></div>
+    <div class="card" style="flex-direction:row;align-items:center;gap:12px">
+      <div style="flex:1"><div class="label">${esc(discLabel(s))} · ${esc(kindLabel(s.kind))}</div>
+        <div class="num" style="font-size:28px;font-weight:600">${grouping ? (bestG ? bestG.toFixed(1) + " cm" : "—") : fmtNum(c.total)}<span class="muted" style="font-size:14px">${grouping ? " best group" : "/" + c.max}</span></div></div>
+      ${grouping ? "" : `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${posOf(s).map(([k]) => `<span class="pos ${k}">${k} ${fmtNum(c.pos[k].total)}</span>`).join("")}</div>`}
+    </div>
+    <div class="reviewq" style="display:flex;flex-direction:column;gap:6px"><label for="rq1" style="font-weight:600">What went well?</label>
+      <div class="chips" data-for="rq1">${WELL_CHIPS.map(x => `<button type="button">${x}</button>`).join("")}</div>
+      <textarea id="rq1" rows="2">${esc(rv.well || "")}</textarea></div>
+    <div class="reviewq" style="display:flex;flex-direction:column;gap:6px"><label for="rq2" style="font-weight:600">What needs work?</label>
+      <div class="chips" data-for="rq2">${WORK_CHIPS.map(x => `<button type="button">${x}</button>`).join("")}</div>
+      <textarea id="rq2" rows="2">${esc(rv.work || "")}</textarea></div>
+    <div class="reviewq" style="display:flex;flex-direction:column;gap:6px"><label for="rq3" style="font-weight:600">One action for next session</label>
+      <textarea id="rq3" rows="2">${esc(rv.action || "")}</textarea></div>
+    <div class="row"><button type="button" id="rvSkip" style="flex:1;justify-content:center;min-height:52px">Skip for now</button><button type="button" class="primary" id="rvSave" style="flex:2;justify-content:center;min-height:52px;font-size:17px">Save review</button></div>
+    <div class="err" id="rvErr"></div>`);
+  const $p = q => p.querySelector(q);
+  p.querySelectorAll(".chips").forEach(box => box.querySelectorAll("button").forEach(b => b.onclick = () => {
+    const ta = $p("#" + box.dataset.for), t = b.textContent; if (ta.value.includes(t)) return;
+    ta.value = ta.value.trim() ? ta.value.trim() + ", " + t : t; b.setAttribute("aria-pressed","true"); }));
+  $p("#rvSkip").onclick = () => { $("#sheetRoot").innerHTML = ""; openFlowStep({sid:ctx.sid, step:5}); };
+  $p("#rvSave").onclick = async () => {
+    const review = {well: $p("#rq1").value.trim().slice(0,600), work: $p("#rq2").value.trim().slice(0,600), action: $p("#rq3").value.trim().slice(0,600), at: Date.now()};
+    try { await state.db.collection("sessions").doc(ctx.sid).update({review, updatedAt: Date.now()}); $("#sheetRoot").innerHTML = ""; openFlowStep({sid:ctx.sid, step:5}); }
+    catch(e){ $p("#rvErr").textContent = "Couldn't save: " + (e.message || e); }
+  };
+}
+
+/* Step 5: submit */
+function flowSubmit(ctx){
+  const s = state.sessions.find(x => x.id === ctx.sid); if (!s) return;
+  useGeom(s);
+  const c = calc(s), grouping = isGroup(s);
+  const nShots = (s.plots||[]).filter(pl => pl.sh?.length).length + (s.photos||[]).filter(ph => ph.an?.shots?.length).length;
+  const p = flowSheet(`
+    <div class="row"><div style="flex:1"><h2>${MODE === "coach" ? "Saved" : "Submit"}</h2><div class="label">Step 5 of 5</div></div></div>
+    <div class="row" style="flex-wrap:nowrap"><svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="var(--good)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg>
+      <div><h1 style="font-size:26px">Session saved</h1><div class="muted" style="font-size:14px">${MODE === "coach" ? "In this squad record." : "On this phone. Send it to your coach now or later."}</div></div></div>
+    <div class="card" style="gap:6px"><div class="row"><b style="flex:1">${esc(discLabel(s))} · ${esc(kindLabel(s.kind))}</b>
+      <span class="num" style="font-size:22px;font-weight:600">${grouping ? (bestGroupCm([s]) ? bestGroupCm([s]).toFixed(1) + " cm" : "—") : fmtNum(c.total) + `<span class="muted" style="font-size:13px">/${c.max}</span>`}</span></div>
+      ${grouping ? "" : `<div class="label">${posOf(s).map(([k,nm]) => `${nm} ${fmtNum(c.pos[k].total)}`).join(" · ")}</div>`}</div>
+    ${MODE === "coach" ? "" : `<div class="card" style="gap:6px;font-size:15px">
+      <div>✓ Scores, conditions and review</div>
+      <div>${nShots ? `✓ Shot positions from ${nShots} card${nShots>1?"s":""}` : "No shot positions (no photo or plot)"}</div>
+      ${(s.files||[]).length ? `<div class="muted">Electronic target sheets stay on your phone: show them to your coach.</div>` : ""}</div>
+    <div class="hint">No signal? The session waits on your phone and shows <b>Not sent</b> until you submit.</div>`}
+    ${MODE === "coach" ? `<button type="button" class="primary big" id="sbDone">Done</button>` :
+      `<button type="button" class="primary big" id="sbSend">Submit to coach</button><button type="button" class="ghost" id="sbLater" style="justify-content:center">Submit later</button>`}`);
+  const $p = q => p.querySelector(q);
+  const done = () => { flowResume = null; $("#sheetRoot").innerHTML = ""; if (MODE === "shooter") uiTab = "today"; route(); };
+  if ($p("#sbDone")) $p("#sbDone").onclick = done;
+  if ($p("#sbLater")) $p("#sbLater").onclick = done;
+  if ($p("#sbSend")) $p("#sbSend").onclick = () => { flowResume = null; $("#sheetRoot").innerHTML = ""; if (MODE === "shooter") uiTab = "today"; submitToCoach(ctx.sid); };
+}
+
+const camIcon = () => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>`;
+const docIcon = () => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>`;
+
+/* ---- Tabs (shooter version) ---- */
+let uiTab = "today", recDisc = null;
+const TAB_ICONS = {
+  today:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/></svg>`,
+  log:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,
+  records:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>`,
+  me:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>`
+};
+function drawTabbar(show){
+  const nav = $("#tabbar"); if (!nav) return;
+  nav.hidden = !show; if (!show) return;
+  nav.innerHTML = [["today","Today"],["log","Log"],["records","Records"],["me","Me"]].map(([k,l]) =>
+    `<button type="button" data-tab="${k}" class="${k==="log"?"logtab":""}" ${uiTab===k?'aria-current="page"':""}>${TAB_ICONS[k]}${l}</button>`).join("");
+  nav.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
+    if (b.dataset.tab === "log") return openLogFlow(me()?.id);
+    uiTab = b.dataset.tab; closeSheet(); window.scrollTo(0,0);
+  });
+}
+
+/* ---- Coach: automatic sync of submitted sessions from Tally ---- */
+const SYNC_KEY = "rc-tally-key", SYNC_LAST = "rc-last-sync", SYNC_FORM = "1WWRz1";
+const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+const lsSet = (k,v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch(e){} };
+let syncing = false;
+function syncInfo(){
+  if (!lsGet(SYNC_KEY)) return "Not set up";
+  const t = Number(lsGet(SYNC_LAST)) || 0;
+  return syncing ? "Syncing…" : t ? "Last sync " + new Date(t).toLocaleString(undefined,{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}) : "Never synced";
+}
+function findRc(obj){
+  let found = null;
+  const walk = v => { if (found) return;
+    if (typeof v === "string") { const m = v.match(/RC1\.[A-Za-z0-9_-]{8,}/); if (m) found = m[0]; }
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk); };
+  walk(obj); return found;
+}
+function decodeRc(rc){
+  const b = rc.slice(4).replace(/-/g,"+").replace(/_/g,"/"), pad = b + "===".slice((b.length + 3) % 4);
+  const bin = atob(pad), bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+async function importPayload(p, meta){
+  if (!p || !p.sid || !p.i) return "skip";
+  let sh = state.shooters.find(x => normId(x.serviceNo) === normId(p.i));
+  let verified = false; try { verified = !!(p.cd && p.mb && p.cd === await codeFor(p.i, p.mb)); } catch(e){}
+  if (!sh) {
+    const id = uid();
+    sh = {id, name: p.n || "Shooter " + p.i, serviceNo: p.i, mobile: normMob(p.mb || ""), rifle: p.rf || "", notes:"", goalAvg:null, goalGroup:null,
+      coachCode: p.cd || "", approved: true, fromShooter: true, createdAt: Date.now(), updatedAt: Date.now()};
+    const {id: _drop, ...rest} = sh; await state.db.collection("shooters").doc(id).set(rest);
+  }
+  const sid = "sync-" + String(p.sid).replace(/[^a-z0-9]/gi,"").slice(0,32);
+  const old = state.sessions.find(x => x.id === sid);
+  if (old && (old.updatedAt || 0) >= (p.u || 0)) return "same";
+  const used = {};
+  const plots = (p.a || []).filter(g => g && Array.isArray(g.sh) && g.sh.length).map(g => {
+    const P = ["K","P","S"].includes(g.p) ? g.p : "P"; used[P] = used[P] || new Set();
+    let s = Number.isInteger(g.s) ? g.s : 0; while (used[P].has(s)) s++; used[P].add(s);
+    return {p:P, s, sh: g.sh.map(([x,y]) => ({x:Number(x), y:Number(y)})), imported:true};
+  });
+  const doc = {shooterId: sh.id, date: p.d || today(), kind: p.k || "Practice", disc: DISC[p.dk] ? p.dk : "300-3p",
+    perPos: Number(p.pp) || null, dgeom: p.dg || null, dpos: p.dp || null, event: p.ev || "slow", timeLimit: p.tl ?? null,
+    format: p.f || null, spr: Number(p.spr) || 10, group: p.g || {K:null,P:null,S:null}, series: p.s || {K:[],P:[],S:[]}, x: p.x || {K:null,P:null,S:null},
+    range: p.r || "", wind: p.w || "", light: p.l || "", temp: p.t || "", shooterRemarks: p.m || "", coachRemarks: old?.coachRemarks || p.c || "",
+    review: p.rv || null, photos: [], plots, files: [],
+    source: {kind:"shooter", submittedAt: meta?.submittedAt || null, verified},
+    createdAt: old?.createdAt || Date.now(), updatedAt: p.u || Date.now(), syncedAt: Date.now()};
+  await state.db.collection("sessions").doc(sid).set(doc);
+  return old ? "updated" : "added";
+}
+async function syncFromTally(manual){
+  const key = lsGet(SYNC_KEY);
+  if (!key) { if (manual) openSyncSettings(); return; }
+  if (syncing) return;
+  if (!navigator.onLine) { if (manual) toast("No signal. Sync runs when you're online."); return; }
+  syncing = true; const info = $("#syncInfo"); if (info) info.textContent = "Syncing…";
+  const tally = {added:0, updated:0, same:0, skip:0};
+  try {
+    let page = 1, more = true;
+    while (more && page <= 40) {
+      const r = await fetch(`https://api.tally.so/forms/${SYNC_FORM}/submissions?page=${page}&limit=100`, {headers:{Authorization:"Bearer " + key}});
+      if (r.status === 401 || r.status === 403) throw new Error("Tally refused the key. Check it in Sync settings.");
+      if (!r.ok) throw new Error("Tally answered " + r.status);
+      const j = await r.json(), body = j.data || j;
+      const subs = body.submissions || body.items || [];
+      for (const sub of subs) {
+        const rc = findRc(sub);
+        if (!rc) { tally.skip++; continue; }
+        try { const res = await importPayload(decodeRc(rc), {submittedAt: sub.submittedAt || sub.createdAt}); tally[res] = (tally[res]||0) + 1; } catch(e){ tally.skip++; }
+      }
+      more = !!body.hasMore && subs.length > 0; page++;
+    }
+    lsSet(SYNC_LAST, String(Date.now()));
+    const got = tally.added + tally.updated;
+    if (manual || got) toast(got ? `Synced: ${tally.added} new, ${tally.updated} updated session${got>1?"s":""}` : "Up to date. No new sessions.", 3500);
+  } catch(e){ toast("Sync failed: " + (e.message || e), 5000); }
+  finally { syncing = false; const i2 = $("#syncInfo"); if (i2) i2.textContent = syncInfo(); }
+}
+function openSyncSettings(){
+  const has = !!lsGet(SYNC_KEY);
+  const p = sheet(`<div class="row"><h2>Sync settings</h2><span class="spacer"></span><button class="ghost" id="ssx">Close</button></div>
+    <p style="margin:0">Sessions your shooters submit come into this app automatically whenever it is online.</p>
+    <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px">
+      <li>On tally.so, open <b>Settings › API keys</b> and create a key.</li>
+      <li>Copy it and paste it below. It stays on this phone only.</li></ol>
+    <div class="field"><label for="ssKey">Tally API key</label><input id="ssKey" type="password" autocomplete="off" placeholder="${has ? "Saved · paste a new key to replace it" : "tly-…"}"></div>
+    <div class="row"><button class="primary" id="ssSave">Save and sync</button>${has ? `<button class="danger" id="ssDel">Remove key</button>` : ""}</div>
+    <p class="msg" style="margin:0">Form: Range Card · Submit session to coach. If this phone is lost, delete the key in Tally.</p>`);
+  p.querySelector("#ssx").onclick = closeSheet;
+  p.querySelector("#ssSave").onclick = () => { const v = p.querySelector("#ssKey").value.trim(); if (v) lsSet(SYNC_KEY, v); if (!lsGet(SYNC_KEY)) return; closeSheet(); syncFromTally(true); };
+  const d = p.querySelector("#ssDel"); if (d) d.onclick = () => { lsSet(SYNC_KEY, null); lsSet(SYNC_LAST, null); closeSheet(); toast("Key removed"); };
+}
+function syncCard(){
+  return `<div class="card" style="gap:10px">
+    <div class="row"><h2>Shooter submissions</h2><span class="spacer"></span><span class="label" id="syncInfo">${esc(syncInfo())}</span></div>
+    <p class="muted" style="margin:0;font-size:14px">Sessions your shooters submit are filed here under each shooter when the app is online.</p>
+    <div class="row"><button class="primary" id="syncNow">Sync now</button><button id="syncSet">Sync settings</button><a class="btn" href="approvals.html" style="text-decoration:none">Approvals</a></div></div>`;
+}
+
+/* ---- CSV, backup buttons, shared by squad and Me ---- */
+function wireCsv(){
+  const cb = $("#csvBtn"); if (!cb) return;
+  cb.onclick = async () => { const name = `range-card-sessions-${today()}.csv`, blob = new Blob([sessionsCsv()], {type:"text/csv"}), file = new File([blob], name, {type:"text/csv"});
+    if (navigator.canShare && navigator.canShare({files:[file]})) { try { await navigator.share({files:[file], title:"Range Card sessions"}); return; } catch(e){ if (e?.name === "AbortError") return; } }
+    const u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); toast("CSV saved to Downloads"); };
+}
+
+T300 = GEOMS["300"];
+
+/* ---- boot ---- */
+route();
+(async () => {
+  if (!window.indexedDB){ state.err = "This browser can't store records. Open the file in Chrome or Safari."; route(); return; }
+  try {
+    await idb.open();
+    for (const n of ["shooters","sessions"]) for (const [k,v] of await idb.getAll(n)) cache[n].set(k, v);
+    for (const [k,v] of await idb.getAll("photos")) blobUrls.set(k, URL.createObjectURL(v));
+    try { navigator.storage?.persist?.(); } catch(e){}
+  } catch(e){ state.err = "Couldn't open storage on this device (" + (e.message || e) + "). If this is a private or incognito window, open the file in a normal one."; route(); return; }
+  state.db = localDb; state.assets = localAssets;
+  state.db.collection("shooters").onSnapshot(sn => { state.shooters = sn.docs.map(d => ({id:d.id, ...d.data()})); if (state.ready && !$("#sheetRoot").innerHTML) route(); });
+  state.db.collection("sessions").onSnapshot(sn => { state.sessions = sn.docs.map(d => ({id:d.id, ...d.data()})); if (state.ready && !$("#sheetRoot").innerHTML) route(); });
+  state.ready = true; route();
+  if (MODE === "coach") { window.addEventListener("online", () => syncFromTally(false)); setTimeout(() => syncFromTally(false), 1500); }
+})();
+if (MODE === "coach") { $("#modeBanner").textContent = "COACH VERSION · works offline · records stay on this phone"; $("#apprLink").hidden = false; }
+</script>
+
+</body></html>
