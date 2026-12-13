@@ -526,7 +526,7 @@ function renderShooter(id){
   let body = "";
   if (tab === "today") {
     const rv = lastS?.review, unsent = lastS && (!lastS.sentAt || (lastS.updatedAt||0) > lastS.sentAt + 5000);
-    body = strip + unsentBanner() + backupBanner() +
+    body = strip + unsentBanner() + backupBanner() + fbCard() +
       (lastS ? `<div class="card" style="gap:10px">
           <div class="row"><h2>Last session</h2><span class="spacer"></span><span class="label">${esc(fmtDate(lastS.date))}</span></div>
           <div class="row"><b style="flex:1;min-width:0">${esc(discLabel(lastS))} · ${esc(kindLabel(lastS.kind))}</b><span class="num" style="font-size:22px;font-weight:600">${totalOf(lastS)}${isGroup(lastS) ? "" : `<span class="muted" style="font-size:13px">/${lastC.max}</span>`}</span></div>
@@ -566,7 +566,7 @@ function renderShooter(id){
   on("#bigLog", () => openLogFlow(id));
   on("#quickHere", () => quickPlot(id));
   on("#openLast", () => { recDisc = discKey(lastS); uiTab = "records"; route(); window.scrollTo(0,0); });
-  on("#bkNow", exportBackup);
+  on("#bkNow", exportBackup); wireFbCard();
   wireBackup(); wireCsv();
   v.querySelectorAll("#discSeg button").forEach(b => b.onclick = () => { recDisc = b.dataset.d; patFilter = "all"; renderShooter(id); });
   v.querySelectorAll("[data-resume]").forEach(b => b.onclick = () => openFlowStep({sid: b.dataset.resume, step: 2}));
@@ -618,7 +618,7 @@ function sessionBlock(s, idx){
       ${s.review && (s.review.well || s.review.work || s.review.action) ? `<div class="remark" style="border-color:var(--p)"><div class="label">Review</div>${s.review.well ? `<div><b>Went well:</b> ${esc(s.review.well)}</div>` : ""}${s.review.work ? `<div><b>Needs work:</b> ${esc(s.review.work)}</div>` : ""}${s.review.action ? `<div><b>Next action:</b> ${esc(s.review.action)}</div>` : ""}</div>` : ""}
       ${filesBlock(s, false)}
       ${s.shooterRemarks ? `<div class="remark" style="border-color:var(--muted)"><div class="label">Shooter's notes</div>${esc(s.shooterRemarks)}</div>` : ""}
-      <div class="row">${MODE === "coach" ? "" : `<button class="primary" data-send="${esc(s.id)}">${s.sentAt ? "Submit again" : "Submit to coach"}</button>`}<button data-resume="${esc(s.id)}">Continue entry</button><button data-edit="${esc(s.id)}">Edit</button><span class="spacer"></span><button class="danger" data-del="${esc(s.id)}">Delete</button></div>
+      <div class="row">${MODE === "coach" ? `<button class="primary" data-fb="${esc(s.id)}">${s.fbSentAt ? "Feedback ✓ sent" : s.coachRemarks ? "Send feedback" : "Feedback"}</button>` : `<button class="primary" data-send="${esc(s.id)}">${s.sentAt ? "Submit again" : "Submit to coach"}</button>`}<button data-resume="${esc(s.id)}">Continue entry</button><button data-edit="${esc(s.id)}">Edit</button><span class="spacer"></span><button class="danger" data-del="${esc(s.id)}">Delete</button></div>
       ${MODE !== "coach" && s.sentAt ? `<div class="msg">Submit form opened ${esc(new Date(s.sentAt).toLocaleString(undefined,{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}))}. If you didn't tap Submit there, submit again.</div>` : ""}
     </div></details>`;
 }
@@ -868,6 +868,7 @@ function openSessionForm(s, presetShooter){
       toast(notes.length ? notes.join(" ") : "Session saved", notes.length ? 7000 : 2200);
       if (location.hash !== "#shooter-"+data.shooterId) location.hash = "shooter-"+data.shooterId; else route();
       if (wantPlot) setTimeout(() => openPlotter(id), 60);
+      else if (MODE === "coach" && data.coachRemarks && data.coachRemarks !== (s?.coachRemarks || "")) setTimeout(() => openFeedbackSheet(id, true), 150);
     } catch(err){
       errEl.textContent = "Couldn't save: " + (err.message || err.code || "check your connection and try again");
       btn.disabled = false; btn.textContent = "Save session";
@@ -2177,6 +2178,128 @@ function wireCsv(){
 
 T300 = GEOMS["300"];
 
+/* ---- coach feedback: coach -> shooter via a WhatsApp link (RCF1) ---- */
+const SHOOTER_URL = "https://kthilagesh.github.io/Rangecard/";
+const FB_LS = "rc-feedback";
+async function fbHash(code, sid, at, c){
+  const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("RCF1|" + String(code||"").toUpperCase() + "|" + sid + "|" + at + "|" + c)));
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let h = ""; for (let i = 0; i < 8; i++) h += A[b[i] % 32]; return h;
+}
+function decodeRcf(tok){
+  const b = tok.slice(5).replace(/-/g,"+").replace(/_/g,"/"), pad = b + "===".slice((b.length + 3) % 4);
+  const bin = atob(pad), bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+const findRcf = txt => (String(txt||"").match(/RCF1\.[A-Za-z0-9_-]{8,}/) || [])[0] || null;
+const lsFb = () => { try { return JSON.parse(localStorage.getItem(FB_LS) || "[]"); } catch(e){ return []; } };
+const lsFbSet = a => { try { localStorage.setItem(FB_LS, JSON.stringify(a.slice(0, 30))); } catch(e){} };
+
+/* coach side */
+async function buildFeedback(s){
+  const sh = shooterById(s.shooterId) || {};
+  const code = sh.coachCode || (sh.serviceNo && sh.mobile ? await codeFor(sh.serviceNo, sh.mobile) : "");
+  const sid = String(s.id).startsWith("sync-") ? String(s.id).slice(5) : String(s.id);
+  const c = String(s.coachRemarks || "").trim(), at = Date.now();
+  const total = isGroup(s) ? "Grouping prac" : fmtNum(calc(s).total) + "/" + calc(s).max;
+  const p = {v:1, sid, i: sh.serviceNo || "", n: sh.name || "", d: s.date, e: discLabel(s), t: total, c, at, h: await fbHash(code, sid, at, c)};
+  const link = SHOOTER_URL + "#fb=RCF1." + b64url(JSON.stringify(p));
+  const text = `🎯 Range Card · Coach feedback\n${sh.name || "Shooter"} · ${discLabel(s)} · ${fmtDate(s.date)} · ${total}\n\n${c}\n\nTap to add it to Range Card:\n${link}\n\niPhone: copy this whole message, open Range Card from the home screen, then tap Coach feedback › Paste.`;
+  return {sh, text, mobile: normMob(sh.mobile || "")};
+}
+async function openFeedbackSheet(sessionId, toSend){
+  const s = state.sessions.find(x => x.id === sessionId); if (!s) return;
+  const sh = shooterById(s.shooterId) || {};
+  const head = `<div class="row"><h2>Coach feedback</h2><span class="spacer"></span><button id="fbX">Close</button></div>
+    <p class="muted" style="margin:0">${esc(sh.name || "Shooter")} · ${esc(discLabel(s))} · ${esc(fmtDate(s.date))} · ${isGroup(s) ? "Grouping prac" : esc(fmtNum(calc(s).total)) + "/" + calc(s).max}</p>`;
+  if (!toSend || !String(s.coachRemarks || "").trim()) {
+    sheet(head + `<div class="field full"><label for="fbTxt">Feedback for the shooter</label><textarea id="fbTxt" rows="6" placeholder="What went well, what to fix, what to practise next">${esc(s.coachRemarks || "")}</textarea></div>
+      <button class="primary" id="fbSave">Save and continue</button><div class="msg" id="fbMsg" aria-live="polite"></div>`);
+    $("#fbX").onclick = closeSheet;
+    $("#fbSave").onclick = async () => {
+      const c = $("#fbTxt").value.trim(); if (!c) { $("#fbMsg").textContent = "Write the feedback first."; return; }
+      try { await state.db.collection("sessions").doc(s.id).update({coachRemarks: c, updatedAt: Date.now()}); } catch(e){ $("#fbMsg").textContent = "Couldn't save. Try again."; return; }
+      openFeedbackSheet(s.id, true);
+    };
+    return;
+  }
+  const fb = await buildFeedback(s);
+  const wa = fb.mobile ? "https://wa.me/91" + fb.mobile + "?text=" + encodeURIComponent(fb.text) : "";
+  sheet(head + `<div class="remark"><div class="label">Saved feedback</div>${esc(s.coachRemarks)}</div>
+    ${wa ? `<a class="btn primary" id="fbWa" href="${esc(wa)}" target="_blank" rel="noopener" style="justify-content:center;text-decoration:none">Send on WhatsApp to ${esc(fb.mobile)}</a>`
+         : `<div class="notice">No mobile number for this shooter. Add it in Edit shooter, or copy the message and send it yourself.</div>`}
+    <div class="row"><button id="fbCopy">Copy message</button><button id="fbEdit">Edit feedback</button></div>
+    <p class="label" style="margin:0">The shooter taps the link (Android) or pastes the message (iPhone). The feedback then shows under this session in their Range Card.</p>`);
+  $("#fbX").onclick = closeSheet; $("#fbEdit").onclick = () => openFeedbackSheet(s.id, false);
+  const mark = async () => { try { await state.db.collection("sessions").doc(s.id).update({fbSentAt: Date.now()}); } catch(e){} };
+  if ($("#fbWa")) $("#fbWa").onclick = () => { mark(); setTimeout(closeSheet, 400); };
+  $("#fbCopy").onclick = async () => { try { await navigator.clipboard.writeText(fb.text); toast("Message copied"); mark(); } catch(e){ toast("Couldn't copy. Use Send on WhatsApp."); } };
+}
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-fb]"); if (b) { e.preventDefault(); openFeedbackSheet(b.dataset.fb, !!(state.sessions.find(x => x.id === b.dataset.fb)||{}).coachRemarks); } });
+
+/* shooter side */
+async function importFeedback(tok){
+  let p; try { p = decodeRcf(tok); } catch(e){ return {ok:false, msg:"This feedback link is damaged. Ask your coach to send it again."}; }
+  const m = me(); if (!m) return {ok:false, msg:"Join Range Card first, then add the feedback."};
+  if (!p || !p.sid || typeof p.c !== "string") return {ok:false, msg:"This feedback link is damaged."};
+  const good = p.h && p.h === await fbHash(m.coachCode, p.sid, p.at, p.c);
+  if (!good || (p.i && normId(p.i) !== normId(m.serviceNo))) return {ok:false, msg:"This feedback is for another shooter, so it wasn't added."};
+  const list = lsFb(); const dup = list.some(x => x.sid === p.sid && x.at === p.at);
+  const s = state.sessions.find(x => x.id === p.sid && x.shooterId === m.id);
+  if (s) await state.db.collection("sessions").doc(s.id).update({coachRemarks: p.c, coachFbAt: p.at});
+  if (!dup) { list.unshift({sid:p.sid, at:p.at, d:p.d, e:p.e, t:p.t, c:p.c, matched: !!s, seen:false}); lsFbSet(list); }
+  return {ok:true, matched: !!s, p};
+}
+function fbCard(){
+  const list = lsFb(); const fresh = list.filter(x => !x.seen).length;
+  const items = list.slice(0, 3).map(x => `<div class="remark"><div class="label">${esc(fmtDate(x.d))} · ${esc(x.e || "")} · ${esc(x.t || "")}${x.seen ? "" : ` <b style="color:var(--accent,#e4572e)">NEW</b>`}</div>${esc(x.c)}</div>`).join("");
+  return `<div class="card" style="gap:10px" id="fbCard">
+    <div class="row"><h2>Coach feedback</h2><span class="spacer"></span>${fresh ? `<span class="chip">${fresh} new</span>` : ""}</div>
+    ${items || `<p class="muted" style="margin:0">Feedback from your coach shows here. Your coach sends it on WhatsApp.</p>`}
+    <div class="row"><button id="fbPaste">Paste coach feedback</button>${list.some(x => !x.seen) ? `<button id="fbSeen">Mark as read</button>` : ""}</div>
+  </div>`;
+}
+function wireFbCard(){
+  const pb = $("#fbPaste"); if (pb) pb.onclick = openPasteFeedback;
+  const sb = $("#fbSeen"); if (sb) sb.onclick = () => { lsFbSet(lsFb().map(x => ({...x, seen:true}))); route(); };
+}
+function showFbResult(r){
+  if (!r.ok) { toast(r.msg, 5000); return; }
+  toast(r.matched ? "Coach feedback added to your " + fmtDate(r.p.d) + " session" : "Coach feedback added", 4000);
+  if (MODE === "shooter") { uiTab = "today"; route(); window.scrollTo(0,0); }
+}
+function openPasteFeedback(){
+  sheet(`<div class="row"><h2>Paste coach feedback</h2><span class="spacer"></span><button id="pfX">Close</button></div>
+    <p class="muted" style="margin:0">In WhatsApp, press and hold your coach's feedback message, tap <b>Copy</b>, then come back here.</p>
+    <button class="primary" id="pfClip">Paste from clipboard</button>
+    <div class="field full"><label for="pfTxt">Or paste it here</label><textarea id="pfTxt" rows="4" placeholder="Paste the whole message"></textarea></div>
+    <button id="pfAdd">Add feedback</button><div class="msg" id="pfMsg" aria-live="polite"></div>`);
+  $("#pfX").onclick = closeSheet;
+  const go = async txt => { const tok = findRcf(txt); if (!tok) { $("#pfMsg").textContent = "No Range Card feedback found in that text. Copy the whole message from your coach."; return; }
+    const r = await importFeedback(tok); if (!r.ok) { $("#pfMsg").textContent = r.msg; return; } closeSheet(); showFbResult(r); };
+  $("#pfClip").onclick = async () => { try { const t = await navigator.clipboard.readText(); $("#pfTxt").value = t; go(t); } catch(e){ $("#pfMsg").textContent = "Couldn't read the clipboard. Press and hold in the box below and tap Paste."; } };
+  $("#pfAdd").onclick = () => go($("#pfTxt").value);
+}
+async function checkFbHash(){
+  if (MODE !== "shooter" || !location.hash.startsWith("#fb=")) return;
+  const tok = findRcf(decodeURIComponent(location.hash.slice(4)));
+  try { history.replaceState(null, "", location.pathname + location.search); } catch(e){ location.hash = ""; }
+  if (!tok) return;
+  if (!me()) {
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const link = SHOOTER_URL + "#fb=" + tok;
+    sheet(`<div class="row"><h2>Coach feedback</h2></div>
+      ${ios ? `<p style="margin:0">This page opened in Safari, but your Range Card record is in the app on your home screen.</p>
+        <ol style="margin:0;padding-left:20px"><li>Tap <b>Copy feedback</b>.</li><li>Open <b>Range Card</b> from your home screen.</li><li>Tap <b>Paste coach feedback</b> on the Today tab.</li></ol>`
+      : `<p style="margin:0">Open Range Card where you registered, then tap <b>Paste coach feedback</b> on the Today tab.</p>`}
+      <button class="primary" id="cfCopy">Copy feedback</button><button id="cfX">Close</button>`);
+    $("#cfCopy").onclick = async () => { try { await navigator.clipboard.writeText(link); toast("Copied. Now open Range Card from your home screen."); } catch(e){ toast("Couldn't copy. Copy the WhatsApp message instead."); } };
+    $("#cfX").onclick = closeSheet;
+    return;
+  }
+  showFbResult(await importFeedback(tok));
+}
+window.addEventListener("hashchange", () => { if (state.ready) checkFbHash(); });
+
 /* ---- boot ---- */
 route();
 (async () => {
@@ -2190,7 +2313,7 @@ route();
   state.db = localDb; state.assets = localAssets;
   state.db.collection("shooters").onSnapshot(sn => { state.shooters = sn.docs.map(d => ({id:d.id, ...d.data()})); if (state.ready && !$("#sheetRoot").innerHTML) route(); });
   state.db.collection("sessions").onSnapshot(sn => { state.sessions = sn.docs.map(d => ({id:d.id, ...d.data()})); if (state.ready && !$("#sheetRoot").innerHTML) route(); });
-  state.ready = true; route();
+  state.ready = true; route(); checkFbHash();
   if (MODE === "coach") { window.addEventListener("online", () => syncFromTally(false)); setTimeout(() => syncFromTally(false), 1500); }
 })();
 if (MODE === "coach") { $("#modeBanner").textContent = "COACH VERSION · works offline · records stay on this phone"; $("#apprLink").hidden = false; }
