@@ -46,12 +46,20 @@ li:first-child{border-top:0}
 li b{overflow-wrap:anywhere}
 li code{font:600 15px "IBM Plex Mono",monospace;letter-spacing:.1em}
 li button{min-height:40px;padding:6px 10px;font-size:13px}
+.ok{color:#15803d;font-weight:600;font-size:14px;white-space:nowrap}
+.warn{display:inline-block;margin-top:3px;font-size:12px;font-weight:600;color:#b45309}
+#regs li{grid-template-columns:minmax(0,1fr) auto}
 </style>
-<header><div class="wrap"><a href="index.html" style="color:#fff;font-size:15px;text-decoration:none">← Squad</a><h1 style="margin-top:8px">Coach approvals</h1><p>Range Card · 300m Rifle 3P · coach only</p></div></header>
+<header><div class="wrap"><a href="index.html" style="color:#fff;font-size:15px;text-decoration:none">← Squad</a><h1 style="margin-top:8px">Coach approvals</h1><p>Range Card · Rifle 10m · 50m · 300m · coach only</p></div></header>
 <main class="wrap">
+  <section class="card">
+    <div class="row" style="align-items:center"><h2 style="font-size:22px;flex:1 1 auto">Registrations</h2><button type="button" id="rf" style="flex:0 0 auto">Refresh</button></div>
+    <ul id="regs"></ul>
+    <p class="mu" style="margin:0"><span id="rcnt"></span> <span id="rmsg" aria-live="polite"></span></p>
+  </section>
   <form class="card" id="f">
-    <h2 style="font-size:22px">Approve a shooter</h2>
-    <p class="mu" style="margin:0">New registrations arrive by email from Tally. You can also see them all in <a href="https://tally.so/forms/o9ARMV/submissions" target="_blank" rel="noopener">Tally registrations</a>. Copy the shooter's details here exactly as registered.</p>
+    <h2 style="font-size:22px">Approve by hand</h2>
+    <p class="mu" style="margin:0">For a shooter who isn't in the list above. Type the details exactly as the shooter registered.</p>
     <div><label for="nm">Name</label><input id="nm" required autocomplete="off"></div>
     <div class="two">
       <div><label for="id">Shooter ID</label><input id="id" required autocomplete="off" autocapitalize="characters"></div>
@@ -84,7 +92,7 @@ async function codeFor(id, mob){
 const KEY = "rc-approved";
 let reg = []; try { reg = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch(e){}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(reg)); } catch(e){} };
-const message = (n, c) => `Range Card: you are approved, ${n}.\nOpen the app, go to step 2 and enter your approval code: ${c}\nUse the same name, ID and mobile you registered with.\n– K Thilagesh`;
+const message = (n, c) => `Range Card: you are approved, ${n}.\nOpen the app, go to step 2 and enter your approval code: ${c}\nUse the same name, ID and mobile you registered with.\n– Maj K Thilagesh`;
 let current = "";
 function show(n, id, m, c){
   current = message(n, c);
@@ -97,19 +105,71 @@ function draw(){
   document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { const r = reg[+b.dataset.s]; show(r.n, r.id, r.m, r.c); scrollTo({top:0, behavior:"smooth"}); });
   document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { reg.splice(+b.dataset.r, 1); save(); draw(); });
 }
+async function approve(n, id, m){
+  const c = await codeFor(id, m);
+  const d = new Date().toLocaleDateString(undefined, {day:"2-digit", month:"short", year:"numeric"});
+  reg = reg.filter(r => !(normId(r.id) === normId(id) && normMob(r.m) === normMob(m))); reg.unshift({n, id, m, c, d}); save(); draw(); drawRegs(); show(n, id, m, c);
+  $("#out").scrollIntoView({behavior:"smooth", block:"center"});
+}
 $("#f").addEventListener("submit", async e => {
   e.preventDefault();
   const n = $("#nm").value.trim(), id = $("#id").value.trim(), m = normMob($("#mb").value);
   if (!n || !normId(id)) return;
   if (m.length !== 10) { $("#mb").setCustomValidity("Enter the 10-digit mobile number"); $("#mb").reportValidity(); return; }
-  const c = await codeFor(id, m);
-  const d = new Date().toLocaleDateString(undefined, {day:"2-digit", month:"short", year:"numeric"});
-  reg = reg.filter(r => normId(r.id) !== normId(id)); reg.unshift({n, id, m, c, d}); save(); draw(); show(n, id, m, c);
+  await approve(n, id, m);
   $("#nm").value = ""; $("#id").value = ""; $("#mb").value = "";
 });
+/* registrations from Tally, using the key saved in Sync settings */
+const REG_FORM = "o9ARMV", RKEY = "rc-regs";
+let regs = []; try { regs = JSON.parse(localStorage.getItem(RKEY) || "[]"); } catch(e){}
+const isApproved = r => reg.some(x => normId(x.id) === normId(r.id) && normMob(x.m) === normMob(r.m));
+function drawRegs(){
+  $("#regs").innerHTML = regs.length ? regs.map((r,i) => {
+    const when = r.at ? new Date(r.at).toLocaleString(undefined, {day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit"}) : "";
+    const warn = normId(r.id).length < 3 ? `<br><span class="warn">ID looks incomplete. Check with the shooter.</span>` : "";
+    const act = isApproved(r) ? `<span class="row" style="flex-wrap:nowrap;align-items:center"><span class="ok">Approved ✓</span><button data-a="${i}">Send again</button></span>` : `<button class="pri" data-a="${i}">Approve</button>`;
+    return `<li><span><b>${esc(r.n)}</b><br><span class="mu">ID ${esc(r.id)} · ${esc(r.m)} · ${esc(when)}</span>${warn}</span>${act}</li>`;
+  }).join("") : `<li><span class="mu">No registrations yet.</span></li>`;
+  $("#rcnt").textContent = regs.length ? `${regs.length} registered · ${regs.filter(r => !isApproved(r)).length} waiting for approval on this device.` : "";
+  document.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { const r = regs[+b.dataset.a]; approve(r.n, r.id, r.m); });
+}
+async function loadRegs(){
+  const key = (localStorage.getItem("rc-tally-key") || "").trim();
+  if (!key) { $("#rmsg").innerHTML = 'To load registrations here, add your Tally key in <a href="index.html">Squad › Sync settings</a>.'; drawRegs(); return; }
+  $("#rmsg").textContent = "Loading registrations…";
+  try {
+    const out = [];
+    for (let page = 1; page <= 10; page++) {
+      const res = await fetch(`https://api.tally.so/forms/${REG_FORM}/submissions?page=${page}&limit=100`, {headers:{Authorization:"Bearer " + key}});
+      if (!res.ok) throw new Error(res.status === 401 ? "The Tally key was refused. Check it in Sync settings." : "Tally answered " + res.status + ".");
+      const j = await res.json(); const qs = {};
+      (j.questions || []).forEach(q => qs[q.id] = String(q.title || q.label || "").toLowerCase());
+      (j.submissions || []).forEach(sub => {
+        let hid = {}, vis = {};
+        (sub.responses || []).forEach(r => {
+          const a = r.answer ?? r.value;
+          if (a && typeof a === "object" && !Array.isArray(a) && ("rname" in a || "rid" in a)) { hid = a; return; }
+          const t = qs[r.questionId] || "";
+          if (t.includes("mobile") || t.includes("phone")) vis.m = a; else if (t.includes("name")) vis.n = a; else if (t.includes("id")) vis.id = a;
+        });
+        const n = String(vis.n || hid.rname || "").trim(), id = String(vis.id || hid.rid || "").trim(), m = normMob(vis.m || hid.rmobile);
+        if (n && m) out.push({n, id, m, at: sub.submittedAt || sub.createdAt || ""});
+      });
+      if (!j.hasMore) break;
+    }
+    out.sort((a,b) => String(b.at).localeCompare(String(a.at)));
+    const seen = new Set(); regs = out.filter(r => { const k = normId(r.id) + "|" + r.m; if (seen.has(k)) return false; seen.add(k); return true; });
+    try { localStorage.setItem(RKEY, JSON.stringify(regs)); } catch(e){}
+    $("#rmsg").textContent = `Updated ${new Date().toLocaleTimeString(undefined, {hour:"2-digit", minute:"2-digit"})}.`;
+  } catch(e) {
+    $("#rmsg").textContent = (navigator.onLine === false ? "Offline. Showing the last list. " : "") + (e.message || "Couldn't load registrations.");
+  }
+  drawRegs();
+}
+$("#rf").onclick = loadRegs;
 $("#cp").onclick = async () => { try { await navigator.clipboard.writeText(current); $("#msg").textContent = "Message copied."; } catch(e){ $("#msg").textContent = "Copy didn't work here. Use Send on WhatsApp."; } };
 $("#mb").addEventListener("input", () => $("#mb").setCustomValidity(""));
-draw();
+draw(); drawRegs(); loadRegs();
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 </script>
