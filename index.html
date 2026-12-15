@@ -900,10 +900,10 @@ function stats(pts){
   if (!pts.length) return null;
   const sc = pts.map(p => shotScore(Math.hypot(p.x,p.y)));
   const mx = pts.reduce((a,p)=>a+p.x,0)/pts.length, my = pts.reduce((a,p)=>a+p.y,0)/pts.length;
-  let es = 0; for (let i=0;i<pts.length;i++) for (let j=i+1;j<pts.length;j++) es = Math.max(es, Math.hypot(pts[i].x-pts[j].x, pts[i].y-pts[j].y));
+  let es = 0, ea = -1, eb = -1; for (let i=0;i<pts.length;i++) for (let j=i+1;j<pts.length;j++) { const d = Math.hypot(pts[i].x-pts[j].x, pts[i].y-pts[j].y); if (d > es) { es = d; ea = i; eb = j; } }
   const mr = pts.reduce((a,p)=>a+Math.hypot(p.x-mx,p.y-my),0)/pts.length;
   const cen = pts.reduce((a,p) => a + shotScore(Math.hypot(p.x-mx, p.y-my)).dec, 0);
-  return {n:pts.length, cen, sc, total:sc.reduce((a,s)=>a+s.int,0), dec:sc.reduce((a,s)=>a+s.dec,0), x:sc.filter(s=>s.x).length, mpi:{x:mx,y:my}, es, mr};
+  return {n:pts.length, cen, sc, total:sc.reduce((a,s)=>a+s.int,0), dec:sc.reduce((a,s)=>a+s.dec,0), x:sc.filter(s=>s.x).length, mpi:{x:mx,y:my}, es, ea, eb, mr};
 }
 const moa = mm => (mm/T300.moa).toFixed(1);
 const cm = mm => (mm/10).toFixed(T300 && T300.step < 5 ? 2 : 1);
@@ -932,7 +932,7 @@ function statsBlock(st, opts={}){
       <dt>Correction</dt><dd>${correction(st.mpi)} <span class="muted">(${CLICK ? `1 click = ${CLICK.mm} mm at ${CLICK.dist} m` : `1 MOA ≈ ${T300.moa.toFixed(1)} mm at ${T300.dist} m`})</span></dd>
       <dt>Points lost</dt><dd>${(() => { const tot = st.n*10.9 - st.dec, sight = Math.max(0, st.cen - st.dec), grp = Math.max(0, st.n*10.9 - st.cen);
         return `<b class="num">${sight.toFixed(1)}</b> to sight setting (MPI off centre) · <b class="num">${grp.toFixed(1)}</b> to group size <span class="muted">(${tot.toFixed(1)} below a perfect ${(st.n*10.9).toFixed(1)}, decimal)</span>`; })()}</dd>
-      <dt>Group</dt><dd><b class="num">${cm(st.es)} cm</b> extreme spread, centre to centre (${moa(st.es)} MOA) · mean radius <span class="num">${cm(st.mr)}</span> cm</dd>
+      <dt>Group</dt><dd><b class="num">${cm(Math.max(0, st.es - 2*T300.br))} cm</b> inner edge to inner edge${st.n > 1 ? ` (shots ${st.ea+1} ↔ ${st.eb+1})` : ""} · <span class="num">${cm(st.es)}</span> cm centre to centre · ${moa(st.es)} MOA · mean radius <span class="num">${cm(st.mr)}</span> cm</dd>
     </dl>`;
 }
 
@@ -1241,7 +1241,13 @@ function targetSvg(R, shots, sel){
     g += `<text x="${q.x + hr*1.3}" y="${-q.y - hr*1.1}" font-size="${Math.max(fs*0.8, Math.min(hr*1.8, R/12))}" fill="#ffd34d" stroke="#000" stroke-width="${lw*2.2}" paint-order="stroke" font-family="IBM Plex Mono,monospace" font-weight="600">${i+1}</text>`;
   });
   if (shots.length > 1){
-    const m = stats(shots).mpi, c = R/40;
+    const st0 = stats(shots), A = shots[st0.ea], Bq = shots[st0.eb];
+    if (A && Bq) {
+      const mx = (A.x + Bq.x)/2, my = -(A.y + Bq.y)/2, fsz = R/11;
+      g += `<line x1="${A.x}" y1="${-A.y}" x2="${Bq.x}" y2="${-Bq.y}" stroke="#22d3ee" stroke-width="${Math.max(lw*3.2, R/150)}" stroke-dasharray="${Math.max(lw*7, R/45)} ${Math.max(lw*4, R/80)}" stroke-linecap="round"/>`;
+      g += `<text x="${mx}" y="${my - fsz*0.5}" font-size="${fsz}" text-anchor="middle" fill="#22d3ee" stroke="#0b1120" stroke-width="${fsz*0.22}" paint-order="stroke" font-family="IBM Plex Mono,monospace" font-weight="700">${cm(Math.max(0, st0.es - 2*T300.br))} cm</text>`;
+    }
+    const m = st0.mpi, c = R/40;
     g += `<path d="M${m.x-c} ${-m.y-c}L${m.x+c} ${-m.y+c}M${m.x-c} ${-m.y+c}L${m.x+c} ${-m.y-c}" stroke="#22d3ee" stroke-width="${lw*2.5}"/>`;
   }
   return `<svg id="tgt" viewBox="${-R} ${-R} ${2*R} ${2*R}" role="img" aria-label="${T300.name} rifle target. Tap where each shot hit.">${g}</svg>`;
