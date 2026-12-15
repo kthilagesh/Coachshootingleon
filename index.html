@@ -750,7 +750,7 @@ function openSessionForm(s, presetShooter){
       <div class="field full"><label>Shots per series (one target card)</label><div class="seg" id="sprSeg">${SPR.map(v=>`<button type="button" data-s="${v}" aria-pressed="${v===f.spr}">${v} shots</button>`).join("")}</div></div>
       <div class="field full"><label id="gridLbl">Series scores and inner 10s</label><div style="overflow-x:auto"><div class="scoregrid" id="grid"></div></div>
         <div class="grandline"><span class="label">Grand total</span><b class="num" id="grand">0</b></div><div class="err" id="gridErr"></div></div>
-      <div class="field full" id="grpBox" ${isGroup(s) ? "" : "hidden"}><label>Group size in cm (extreme spread, centre to centre)</label>
+      <div class="field full" id="grpBox" ${isGroup(s) ? "" : "hidden"}><label>Group size in cm (inner edge to inner edge of the two farthest holes)</label>
         <div class="fields" style="grid-template-columns:repeat(3,minmax(0,1fr))">${POS.map(([k,nm])=>`<div class="field"><label for="g-${k}"><span class="pos ${k}">${k}</span> ${nm}</label><input id="g-${k}" inputmode="decimal" placeholder="cm" value="${esc(s?.group?.[k] ?? "")}"></div>`).join("")}</div>
         <span class="label" style="text-transform:none;letter-spacing:0">Filled automatically from target photos when left empty. You can type your own measurement.</span></div>
       <div class="field full"><label for="s-photo">Target photos</label>
@@ -906,6 +906,7 @@ function stats(pts){
   return {n:pts.length, cen, sc, total:sc.reduce((a,s)=>a+s.int,0), dec:sc.reduce((a,s)=>a+s.dec,0), x:sc.filter(s=>s.x).length, mpi:{x:mx,y:my}, es, ea, eb, mr};
 }
 const moa = mm => (mm/T300.moa).toFixed(1);
+const gsz = st => st ? Math.max(0, st.es - 2*T300.br) : 0;   // group size: inner edge to inner edge of the two farthest holes
 const cm = mm => (mm/10).toFixed(T300 && T300.step < 5 ? 2 : 1);
 const isGroup = s => (s?.kind||"") === "Grouping/zeroing";
 function mpiText(m){
@@ -1107,7 +1108,7 @@ async function openAnalyser(sessionId, idx){
     let note = "Analysis saved";
     const gst = isGroup(cur) ? stats(anToMm(photos[k].an)) : null;
     const gpos = fill ? $p("#fPos").value : (photos[k].pos && photos[k].pos !== "-" ? photos[k].pos : null);
-    if (gst && gst.n > 1 && gpos){ upd.group = {...(cur.group||{}), [gpos]: Math.round(gst.es)/10}; note = `Saved · ${POS.find(x=>x[0]===gpos)[1]} group ${cm(gst.es)} cm`; }
+    if (gst && gst.n > 1 && gpos){ upd.group = {...(cur.group||{}), [gpos]: Math.round(gsz(gst))/10}; note = `Saved · ${POS.find(x=>x[0]===gpos)[1]} group ${cm(gsz(gst))} cm`; }
     if (fill){
       const st = stats(anToMm(photos[k].an)); if (!st) return;
       const P = $p("#fPos").value, i = +$p("#fSer").value;
@@ -1115,7 +1116,7 @@ async function openAnalyser(sessionId, idx){
       for (const [kk] of POS){ series[kk] = (series[kk]||[]).slice(0,n); while (series[kk].length < n) series[kk].push(null); }
       series[P][i] = isAR(cur) ? Math.round(st.dec*10)/10 : st.total; upd.series = series;
       if (!photos[k].pos || photos[k].pos === "-") photos[k].pos = P;
-      note = `Saved · ${POS.find(x=>x[0]===P)[1]} series ${i+1} = ${st.total}` + (upd.group ? ` · group ${cm(st.es)} cm` : "");
+      note = `Saved · ${POS.find(x=>x[0]===P)[1]} series ${i+1} = ${st.total}` + (upd.group ? ` · group ${cm(gsz(st))} cm` : "");
     }
     $p("#aSave").disabled = $p("#aFill").disabled = true;
     try { await state.db.collection("sessions").doc(sessionId).update(upd); closeSheet(); toast(note); }
@@ -1207,7 +1208,7 @@ function plotsBlock(s){
   const list = plotShots(s);
   const rows = list.map(pl => `<button class="plotrow" data-plot="${esc(s.id)}" data-pp="${esc(pl.p)}" data-ps="${pl.s}">
       <span class="pos ${esc(pl.p)}">${esc(pl.p)}</span><span>Series ${pl.s+1}</span>
-      <span class="num"><b>${pl.st ? pl.st.total : 0}</b>/${(pl.sh||[]).length*10}${pl.st && pl.st.n > 1 ? ` · group ${cm(pl.st.es)} cm` : ""}${pl.t ? ` · <span class="${pl.tu === "s" && s.timeLimit && pl.t > s.timeLimit ? "overtime" : ""}">${pl.t} ${pl.tu || "min"}${pl.tu === "s" && s.timeLimit && pl.t > s.timeLimit ? " (over time)" : ""}</span>` : ""}${pl.w ? ` · wind ${esc(pl.w)}` : ""}</span><span class="spacer"></span><span class="label">Edit</span></button>`).join("");
+      <span class="num"><b>${pl.st ? pl.st.total : 0}</b>/${(pl.sh||[]).length*10}${pl.st && pl.st.n > 1 ? ` · group ${cm(gsz(pl.st))} cm` : ""}${pl.t ? ` · <span class="${pl.tu === "s" && s.timeLimit && pl.t > s.timeLimit ? "overtime" : ""}">${pl.t} ${pl.tu || "min"}${pl.tu === "s" && s.timeLimit && pl.t > s.timeLimit ? " (over time)" : ""}</span>` : ""}${pl.w ? ` · wind ${esc(pl.w)}` : ""}</span><span class="spacer"></span><span class="label">Edit</span></button>`).join("");
   return `<div class="plots">${rows ? `<div class="label">Plotted on target</div>${rows}` : ""}
     <button class="plotbtn" data-plot="${esc(s.id)}">${targetIcon()} Plot shots on target</button></div>`;
 }
@@ -1290,7 +1291,7 @@ function openPlotter(sessionId, pos, ser){
     $p("#pCount").textContent = `${shots.length}/${spr} shots`;
     { const st2 = stats(shots), lv = $p("#pLive");
       lv.innerHTML = `<div><div class="label">Score</div><div class="v">${st2 ? st2.total : 0}<small>/${shots.length*10}</small></div></div>
-        <div><div class="label">Group</div><div class="v">${st2 && st2.n > 1 ? cm(st2.es) : "–"}<small> cm</small></div></div>
+        <div><div class="label">Group</div><div class="v">${st2 && st2.n > 1 ? cm(gsz(st2)) : "–"}<small> cm</small></div></div>
         <div><div class="label">MPI</div><div style="font-size:13px;font-weight:600;padding-top:4px">${st2 && st2.n > 1 ? mpiText(st2.mpi) : "–"}</div></div>`;
       const q = shots[shots.length-1], le = $p("#pLast");
       if (q){ const d = Math.hypot(q.x, q.y), sc = shotScore(d); le.innerHTML = `Shot ${shots.length}: <b>${sc.int}${sc.x ? " (inner ten)" : ""}</b> · ${sc.dec.toFixed(1)} · <b>${cm(d)} cm</b> from centre${d >= 1 ? `, ${Math.abs(q.x) >= 1 ? cm(Math.abs(q.x)) + " cm " + (q.x > 0 ? "right" : "left") : ""}${Math.abs(q.x) >= 1 && Math.abs(q.y) >= 1 ? " and " : ""}${Math.abs(q.y) >= 1 ? cm(Math.abs(q.y)) + " cm " + (q.y > 0 ? "high" : "low") : ""}` : ""}`; }
@@ -1332,11 +1333,11 @@ function openPlotter(sessionId, pos, ser){
     series[P][S] = st ? (isAR(cur) ? Math.round(st.dec*10)/10 : st.total) : null;
     const x = {...(cur.x||{})}; x[P] = Math.max(0, (Number(x[P])||0) - oldX + (st?.x || 0));
     const upd = {plots, series, x, updatedAt: Date.now()};
-    if (isGroup(cur) && st && st.n > 1) upd.group = {...(cur.group||{}), [P]: Math.round(st.es)/10};
+    if (isGroup(cur) && st && st.n > 1) upd.group = {...(cur.group||{}), [P]: Math.round(gsz(st))/10};
     $p("#pSave").disabled = true;
     try {
       await state.db.collection("sessions").doc(sessionId).update(upd); closeSheet();
-      toast(st ? `Saved · ${POS.find(q=>q[0]===P)[1]} series ${S+1} = ${st.total}${upd.group ? ` · group ${cm(st.es)} cm` : ""}` : "Plot removed", 3500);
+      toast(st ? `Saved · ${POS.find(q=>q[0]===P)[1]} series ${S+1} = ${st.total}${upd.group ? ` · group ${cm(gsz(st))} cm` : ""}` : "Plot removed", 3500);
     } catch(e){ $p("#pMsg").textContent = "Couldn't save: " + (e.message || e.code || "try again"); $p("#pSave").disabled = false; }
   };
   draw(); loadMeta();
@@ -1742,7 +1743,7 @@ function openLogFlow(shooterId){
     dgeom: last?.dgeom || "50", dpos: Array.isArray(last?.dpos) && last.dpos.length ? [...last.dpos] : ["P"],
     range: last?.range || ""
   };
-  if (isGroup(f)) f.spr = [3,5,10].includes(f.spr) ? f.spr : 5;
+  if (isGroup(f)) f.spr = [3,5,10,20].includes(f.spr) ? f.spr : 5;
   const fixPer = () => {
     if (f.disc === "drill") { if (!(f.perPos > 0)) f.perPos = 20; return; }
     const opts = DISC[f.disc].perPos; if (!opts.includes(f.perPos)) f.perPos = opts[0];
@@ -1780,7 +1781,7 @@ function openLogFlow(shooterId){
       <div><div class="flabel">Positions</div><div class="seg" id="lfDpos">${POS.map(([k,nm]) => `<button type="button" data-p="${k}" aria-pressed="${f.dpos.includes(k)}">${nm}</button>`).join("")}</div></div>
       ${isGroup(f) ? "" : `<div class="field"><label for="lf-per">Shots per position</label><input id="lf-per" inputmode="numeric" value="${esc(f.perPos)}"></div>`}`;
     $p("#lfOpts").innerHTML = h;
-    const sprs = isGroup(f) ? [3,5,10] : [5,10,20];
+    const sprs = isGroup(f) ? [3,5,10,20] : [5,10,20];
     if (!sprs.includes(f.spr)) f.spr = isGroup(f) ? 5 : 10;
     $p("#lfSprLbl").textContent = isGroup(f) ? "Shots per group" : "Shots per series (one target card)";
     $p("#lfSpr").innerHTML = sprs.map(v => `<button type="button" data-s="${v}" aria-pressed="${f.spr===v}">${v}</button>`).join("");
@@ -1832,7 +1833,7 @@ async function flowAddPhoto(sid, file, P, S, fillScore){
     for (const [kk] of POS){ series[kk] = (series[kk]||[]).slice(0,n); while (series[kk].length < n) series[kk].push(null); }
     if (series[P][S] === null || series[P][S] === undefined || series[P][S] === "") { series[P][S] = isAR(cur) ? Math.round(st.dec*10)/10 : st.total; upd.series = series; upd.x = {...(cur.x||{}), [P]: (Number(cur.x?.[P])||0) + st.x}; }
   }
-  if (st && isGroup(cur) && st.n > 1) upd.group = {...(cur.group||{}), [P]: Math.round(st.es)/10};
+  if (st && isGroup(cur) && st.n > 1) upd.group = {...(cur.group||{}), [P]: Math.round(gsz(st))/10};
   await state.db.collection("sessions").doc(sid).update(upd);
   return {ph, st, idx: upd.photos.length - 1};
 }
@@ -1974,10 +1975,10 @@ function flowGroups(ctx){
       ${PL.length > 1 ? `<div class="posstrip" style="--n:${PL.length}">${PL.map(([k,nm,col]) => `<button type="button" data-pos="${k}" aria-pressed="${k===P}"><span style="color:var(${col});font-weight:600">${nm}</span></button>`).join("")}</div>` : ""}
       ${last && last.st.n > 1 ? `<div class="card" style="gap:10px">
           <div class="row"><b>Group ${(last.s ?? gs.length-1) + 1}</b><span class="spacer"></span><span class="label">${last.st.n} shots</span></div>
-          <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><div class="label">Group size</div><div class="v">${cm(last.st.es)}<small style="font-size:13px"> cm</small></div></div><div><div class="label">Mean radius</div><div class="v">${cm(last.st.mr)}<small style="font-size:13px"> cm</small></div></div></div>
+          <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><div class="label">Group size</div><div class="v">${cm(gsz(last.st))}<small style="font-size:13px"> cm</small></div></div><div><div class="label">Mean radius</div><div class="v">${cm(last.st.mr)}<small style="font-size:13px"> cm</small></div></div></div>
           <div class="hint"><b>${mpiText(last.st.mpi)}</b><br>${correction(last.st.mpi)}</div></div>`
         : `<div class="notice">Fire a group, then add it with <b>Plot</b> (tap the hits on a drawn target) or <b>Photo</b> (score the card).</div>`}
-      ${gs.length ? `<div class="list">${gs.map((g,i) => `<button type="button" class="item" data-g="${i}"><span class="name">Group ${(g.s ?? i) + 1}${g === best && gs.length > 1 ? " · best so far" : ""}</span><span class="score"><b style="font-size:18px;${g === best && gs.length > 1 ? "color:var(--good)" : ""}">${g.st.n > 1 ? cm(g.st.es) + " cm" : "1 shot"}</b></span><span class="sub">${g.st.n > 1 ? esc(mpiText(g.st.mpi)) : ""}</span></button>`).join("")}</div>` : ""}
+      ${gs.length ? `<div class="list">${gs.map((g,i) => `<button type="button" class="item" data-g="${i}"><span class="name">Group ${(g.s ?? i) + 1}${g === best && gs.length > 1 ? " · best so far" : ""}</span><span class="score"><b style="font-size:18px;${g === best && gs.length > 1 ? "color:var(--good)" : ""}">${g.st.n > 1 ? cm(gsz(g.st)) + " cm" : "1 shot"}</b></span><span class="sub">${g.st.n > 1 ? esc(mpiText(g.st.mpi)) : ""}</span></button>`).join("")}</div>` : ""}
       <input type="file" id="fgPhoto" accept="image/*" hidden>
       <div class="msg ${note && note.bad ? "bad" : "ok"}" aria-live="polite">${esc(note ? note.t : "")}</div>
       <div class="acts"><label class="btn" for="fgPhoto">${camIcon()} Photo</label><button type="button" id="fgPlot">${targetIcon()} Plot</button><button type="button" id="fgDone">Finish ›</button></div>
