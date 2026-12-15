@@ -117,6 +117,11 @@ table.series tr.grand td{font-weight:700;background:var(--soft)}
 :root{--tgt-black:#1c201e;--tgt-paper:#f4f2ea;--tgt-ring-on-black:#d9d5c8;--tgt-ring-on-paper:#3a3f3c}
 .sheet .panel.wide{max-width:980px}
 .hint{font-size:14px;background:var(--soft);border-radius:8px;padding:10px 12px;border-left:3px solid var(--accent)}
+.readrow button{width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+.readbox{display:flex;flex-direction:column;gap:8px;background:var(--soft);border-radius:10px;padding:10px 12px}
+.readbox canvas{width:100%;height:auto;border-radius:8px;background:#000}
+.msg.ok{color:#15803d;font-weight:600}
+.msg.err{color:#b91c1c;font-weight:600}
 .stage{overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:8px;background:#000;touch-action:manipulation;-webkit-overflow-scrolling:touch}
 .zoomer{position:relative;width:100%}
 .zoomer img{display:block;width:100%;height:auto;max-width:none}
@@ -887,6 +892,196 @@ async function shrink(file, m = 2000){
   } catch(e){ return file; }
 }
 
+/* ---- Electronic target screen reader (Megalink and similar) ----
+   Input: ImageData-like {width,height,data RGBA}. Finds the black aiming mark (ellipse), the green shots and
+   the red last shot, and returns shot positions in mm (x right, y up) scaled so the black edge = opts.black mm. */
+function readScreen(im, opts){
+  const W = im.width, H = im.height, N = W*H, D = im.data;
+  const black = opts.black, expected = opts.expected || 0;
+  const Rc = new Uint8Array(N), Gc = new Uint8Array(N), Bc = new Uint8Array(N), V = new Uint8Array(N), S = new Uint8Array(N);
+  for (let i=0, j=0; i<N; i++, j+=4){ const r=D[j], g=D[j+1], b=D[j+2]; Rc[i]=r; Gc[i]=g; Bc[i]=b; const mx=Math.max(r,g,b), mn=Math.min(r,g,b); V[i]=mx; S[i]= mx ? Math.round((mx-mn)*255/mx) : 0; }
+  // 5x5 gaussian on V
+  const blur5 = src => { const k=[1,4,6,4,1], t=new Float32Array(N), o=new Uint8Array(N);
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++){ let a=0; for (let q=-2;q<=2;q++){ const xx=Math.min(W-1,Math.max(0,x+q)); a+=k[q+2]*src[y*W+xx]; } t[y*W+x]=a/16; }
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++){ let a=0; for (let q=-2;q<=2;q++){ const yy=Math.min(H-1,Math.max(0,y+q)); a+=k[q+2]*t[yy*W+x]; } o[y*W+x]=Math.round(a/16); }
+    return o; };
+  const g = blur5(V);
+  // Otsu
+  const hist = new Float64Array(256); for (let i=0;i<N;i++) hist[g[i]]++;
+  let sum=0; for (let i=0;i<256;i++) sum+=i*hist[i];
+  let sB=0, wB=0, best=-1, thr=0; for (let i=0;i<256;i++){ wB+=hist[i]; if (!wB) continue; const wF=N-wB; if (!wF) break; sB+=i*hist[i]; const mB=sB/wB, mF=(sum-sB)/wF, v=wB*wF*(mB-mF)*(mB-mF); if (v>best){ best=v; thr=i; } }
+  const light = new Uint8Array(N), dark = new Float32Array(N);
+  for (let i=0;i<N;i++){ light[i] = (g[i]>thr && S[i]<90) ? 1 : 0; dark[i] = (g[i]<=thr || S[i]>90) ? 1 : 0; }
+
+  // ---- ellipse tools ----
+  const fitEllipse = pts => {      // direct least squares (Halir & Flusser), pts = [[x,y],...]
+    const n = pts.length; if (n < 6) return null;
+    let mx=0,my=0; for (const p of pts){ mx+=p[0]; my+=p[1]; } mx/=n; my/=n;
+    let sc=0; for (const p of pts) sc+=Math.hypot(p[0]-mx,p[1]-my); sc = sc/n || 1;
+    const S1=[[0,0,0],[0,0,0],[0,0,0]], S2=[[0,0,0],[0,0,0],[0,0,0]], S3=[[0,0,0],[0,0,0],[0,0,0]];
+    for (const p of pts){ const x=(p[0]-mx)/sc, y=(p[1]-my)/sc, d1=[x*x,x*y,y*y], d2=[x,y,1];
+      for (let i=0;i<3;i++) for (let j=0;j<3;j++){ S1[i][j]+=d1[i]*d1[j]; S2[i][j]+=d1[i]*d2[j]; S3[i][j]+=d2[i]*d2[j]; } }
+    const inv3 = m => { const [a,b,c]=m[0],[d,e,f]=m[1],[gg,h,k]=m[2]; const A=e*k-f*h, B=-(d*k-f*gg), C=d*h-e*gg, det=a*A+b*B+c*C; if (Math.abs(det)<1e-12) return null;
+      return [[A/det,-(b*k-c*h)/det,(b*f-c*e)/det],[B/det,(a*k-c*gg)/det,-(a*f-c*d)/det],[C/det,-(a*h-b*gg)/det,(a*e-b*d)/det]]; };
+    const mul = (A,B) => A.map(r => [0,1,2].map(j => r[0]*B[0][j]+r[1]*B[1][j]+r[2]*B[2][j]));
+    const tr = A => [0,1,2].map(i => [A[0][i],A[1][i],A[2][i]]);
+    const i3 = inv3(S3); if (!i3) return null;
+    const T = mul(i3, tr(S2)).map(r => r.map(v => -v));
+    const M0 = mul(S2, T).map((r,i) => r.map((v,j) => v + S1[i][j]));
+    const M = [M0[2].map(v=>v/2), M0[1].map(v=>-v), M0[0].map(v=>v/2)];
+    // eigenvalues of 3x3 via characteristic cubic
+    const a=M[0][0],b=M[0][1],c=M[0][2],d=M[1][0],e=M[1][1],f=M[1][2],gg=M[2][0],h=M[2][1],k=M[2][2];
+    const p1 = -(a+e+k), p2 = a*e+a*k+e*k-b*d-c*gg-f*h, p3 = -(a*(e*k-f*h)-b*(d*k-f*gg)+c*(d*h-e*gg));
+    const roots = []; { const Q=(3*p2-p1*p1)/9, Rr=(9*p1*p2-27*p3-2*p1*p1*p1)/54, Dd=Q*Q*Q+Rr*Rr;
+      if (Dd <= 0){ const th=Math.acos(Math.max(-1,Math.min(1,Rr/Math.sqrt(-Q*Q*Q)))), sq=2*Math.sqrt(-Q); for (let i=0;i<3;i++) roots.push(sq*Math.cos((th+2*Math.PI*i)/3)-p1/3); }
+      else { const s1=Math.cbrt(Rr+Math.sqrt(Dd)), s2=Math.cbrt(Rr-Math.sqrt(Dd)); roots.push(s1+s2-p1/3); } }
+    let a1 = null;
+    for (const L of roots){ const r0=[M[0][0]-L,M[0][1],M[0][2]], r1=[M[1][0],M[1][1]-L,M[1][2]], r2=[M[2][0],M[2][1],M[2][2]-L];
+      const cr = (u,v) => [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+      const cands = [cr(r0,r1), cr(r0,r2), cr(r1,r2)]; let vct = cands[0], nb=0; for (const cc of cands){ const nn=Math.hypot(...cc); if (nn>nb){ nb=nn; vct=cc; } }
+      if (nb < 1e-15) continue;
+      if (4*vct[0]*vct[2] - vct[1]*vct[1] > 0){ a1 = vct; break; } }
+    if (!a1) return null;
+    const a2 = [0,1,2].map(i => T[i][0]*a1[0]+T[i][1]*a1[1]+T[i][2]*a1[2]);
+    const A=a1[0], B=a1[1], C=a1[2], Dq=a2[0], E=a2[1], F=a2[2];
+    const den = B*B-4*A*C; if (den >= 0) return null;
+    const x0=(2*C*Dq-B*E)/den, y0=(2*A*E-B*Dq)/den;
+    const Fp = A*x0*x0 + B*x0*y0 + C*y0*y0 + Dq*x0 + E*y0 + F;
+    const t = 0.5*Math.atan2(B, A-C), ct=Math.cos(t), st=Math.sin(t);
+    const lu = A*ct*ct + B*ct*st + C*st*st, lv = A*st*st - B*ct*st + C*ct*ct;
+    if (-Fp/lu <= 0 || -Fp/lv <= 0) return null;
+    return {cx: x0*sc+mx, cy: y0*sc+my, a: Math.sqrt(-Fp/lu)*sc, b: Math.sqrt(-Fp/lv)*sc, t};
+  };
+  const rho = (e, x, y) => { const dx=x-e.cx, dy=y-e.cy, c=Math.cos(e.t), s=Math.sin(e.t), u=dx*c+dy*s, v=-dx*s+dy*c; return Math.sqrt((u/e.a)**2 + (v/e.b)**2); };
+  const onE = (e, r, th) => { const u=e.a*r*Math.cos(th), v=e.b*r*Math.sin(th), c=Math.cos(e.t), s=Math.sin(e.t); return [e.cx+u*c-v*s, e.cy+u*s+v*c]; };
+  let seed = 12345; const rnd = () => (seed = (seed*1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const ransac = (pts, iters, tol) => {
+    const n = pts.length; if (n < 20) return null; let bestC = -1, bestE = null;
+    for (let it=0; it<iters; it++){
+      const sub = []; for (let q=0;q<6;q++) sub.push(pts[Math.floor(rnd()*n)]);
+      const e = fitEllipse(sub); if (!e) continue;
+      if (e.a < 10 || e.b < 10 || Math.min(e.a,e.b)/Math.max(e.a,e.b) < 0.6) continue;
+      let c = 0; for (const p of pts) if (Math.abs(rho(e,p[0],p[1])-1) < tol) c++;
+      if (c > bestC){ bestC = c; bestE = e; } }
+    if (!bestE) return null;
+    let inl = pts.filter(p => Math.abs(rho(bestE,p[0],p[1])-1) < tol);
+    let e = fitEllipse(inl) || bestE;
+    const inl2 = pts.filter(p => Math.abs(rho(e,p[0],p[1])-1) < tol);
+    if (inl2.length >= 6) e = fitEllipse(inl2) || e;
+    const nin = pts.filter(p => Math.abs(rho(e,p[0],p[1])-1) < tol).length;
+    return {e, nin};
+  };
+  const darkInside = e => { let c=0, n=0; for (let r=0.80; r<=0.93; r+=0.01) for (let k=0;k<360;k+=2){ const [x,y]=onE(e,r,k*Math.PI/180); const xi=Math.round(x), yi=Math.round(y); if (xi<0||yi<0||xi>=W||yi>=H) continue; n++; const i=yi*W+xi; if (V[i]<110 || S[i]>90) c++; } return n ? c/n : 0; };
+
+  // ---- 1. find the black: dark regions enclosed by light background ----
+  const lab = new Int32Array(N).fill(-1); const comps = [];
+  const stack = new Int32Array(N);
+  for (let s0=0; s0<N; s0++){ if (light[s0] || lab[s0] >= 0) continue;
+    const id = comps.length; let sp=0; stack[sp++]=s0; lab[s0]=id; let area=0, border=false, x0=W, x1=0, y0=H, y1=0; const pix = [];
+    while (sp){ const p = stack[--sp]; area++; pix.push(p); const x=p%W, y=(p-x)/W; if (x<x0)x0=x; if (x>x1)x1=x; if (y<y0)y0=y; if (y>y1)y1=y;
+      if (x===0||y===0||x===W-1||y===H-1) border=true;
+      if (x>0 && !light[p-1] && lab[p-1]<0){ lab[p-1]=id; stack[sp++]=p-1; } if (x<W-1 && !light[p+1] && lab[p+1]<0){ lab[p+1]=id; stack[sp++]=p+1; }
+      if (y>0 && !light[p-W] && lab[p-W]<0){ lab[p-W]=id; stack[sp++]=p-W; } if (y<H-1 && !light[p+W] && lab[p+W]<0){ lab[p+W]=id; stack[sp++]=p+W; } }
+    comps.push({id, area, border, x0, x1, y0, y1, pix: (border || (x1-x0)*(y1-y0)*0.785 < 0.004*N) ? null : pix}); }
+  const cands = [];
+  for (const c of comps){ if (!c.pix) continue;
+    const rowsL = new Map(), rowsR = new Map(), colsT = new Map(), colsB = new Map();
+    for (const p of c.pix){ const x=p%W, y=(p-x)/W;
+      if (!rowsL.has(y) || x < rowsL.get(y)) rowsL.set(y,x); if (!rowsR.has(y) || x > rowsR.get(y)) rowsR.set(y,x);
+      if (!colsT.has(x) || y < colsT.get(x)) colsT.set(x,y); if (!colsB.has(x) || y > colsB.get(x)) colsB.set(x,y); }
+    const seen = new Set(), pts = [];
+    const add = (x,y) => { const k=y*W+x; if (!seen.has(k)){ seen.add(k); pts.push([x,y]); } };
+    rowsL.forEach((x,y)=>add(x,y)); rowsR.forEach((x,y)=>add(x,y)); colsT.forEach((y,x)=>add(x,y)); colsB.forEach((y,x)=>add(x,y));
+    if (pts.length < 60) continue;
+    const r = ransac(pts, 400, 0.02); if (!r) continue;
+    const e = r.e; if (4*e.a*e.b < 0.01*N) continue;
+    const circ = Math.PI*(e.a+e.b); if (r.nin/Math.max(1,circ) < 0.35) continue;
+    if (darkInside(e) < 0.6) continue;
+    cands.push({size: e.a*e.b, e}); }
+  if (!cands.length) return {err: "target"};
+  cands.sort((p,q) => q.size - p.size);
+  let ell = cands[0].e;
+
+  // ---- 2. refine the black edge along rays ----
+  const samp = (x,y) => { if (x<0||y<0||x>=W-1||y>=H-1) return 0; const xi=Math.floor(x), yi=Math.floor(y), fx=x-xi, fy=y-yi, i=yi*W+xi;
+    return dark[i]*(1-fx)*(1-fy) + dark[i+1]*fx*(1-fy) + dark[i+W]*(1-fx)*fy + dark[i+W+1]*fx*fy; };
+  const NT = 180, rhos = []; for (let r=0.02; r<2.2; r+=0.005) rhos.push(r); const NR = rhos.length;
+  for (let it=0; it<3; it++){
+    const Dm = new Float32Array(NT*NR), X = new Float32Array(NT*NR), Y = new Float32Array(NT*NR);
+    for (let i=0;i<NT;i++){ const th = 2*Math.PI*i/NT; for (let j=0;j<NR;j++){ const [x,y] = onE(ell, rhos[j], th); X[i*NR+j]=x; Y[i*NR+j]=y; Dm[i*NR+j] = samp(x,y); } }
+    const prof = new Float64Array(NR); for (let j=0;j<NR;j++){ let a=0; for (let i=0;i<NT;i++) a+=Dm[i*NR+j]; prof[j]=a/NT; }
+    const gk = [], sg = 9/6; let gs=0; for (let q=-4;q<=4;q++){ const v=Math.exp(-q*q/(2*sg*sg)); gk.push(v); gs+=v; }
+    const sm = prof.map((_,j) => { let a=0; for (let q=-4;q<=4;q++){ const jj=Math.min(NR-1,Math.max(0,j+q)); a+=gk[q+4]*prof[jj]; } return a/gs; });
+    const grad = sm.map((_,j) => j===0 ? sm[1]-sm[0] : j===NR-1 ? sm[NR-1]-sm[NR-2] : (sm[j+1]-sm[j-1])/2);
+    const idx = r => { let j=0; while (j<NR && rhos[j] < r) j++; return j; };
+    let k = idx(0.45), lo = k, hi = idx(2.0); for (let j=lo;j<hi;j++) if (grad[j] < grad[k]) k = j;
+    const scale = rhos[k];
+    const pts = [];
+    for (let i=0;i<NT;i++){ const cs = new Float64Array(NR+1); for (let j=0;j<NR;j++) cs[j+1]=cs[j]+Dm[i*NR+j];
+      let bj = -1; const j0 = idx(scale*0.8), j1 = Math.min(NR-12, idx(scale*1.2));
+      for (let j=j0;j<j1;j++){ const a0=Math.max(0,j-16); const inside=(cs[j]-cs[a0])/(j-a0||1), outside=(cs[j+8]-cs[j])/8;
+        if (inside > 0.75 && outside < 0.3 && (bj<0 || Math.abs(rhos[j]-scale) < Math.abs(rhos[bj]-scale))) bj = j; }
+      if (bj >= 0) pts.push([X[i*NR+bj], Y[i*NR+bj]]); }
+    if (pts.length < 30){ ell = {...ell, a: ell.a*scale, b: ell.b*scale}; continue; }
+    const r = ransac(pts, 400, 0.015); if (!r) break; ell = r.e; }
+
+  // ---- 3. shots: green, and red for the last shot ----
+  const green = new Uint8Array(N), red = new Uint8Array(N);
+  for (let i=0;i<N;i++){ const x=i%W, y=(i-x)/W; if (rho(ell,x,y) > 2.05) continue;
+    if (Gc[i]-Math.max(Rc[i],Bc[i]) > 14 && Gc[i] > 70) green[i]=1;
+    if (Rc[i]-Math.max(Gc[i],Bc[i]) > 28 && Rc[i] > 80) red[i]=1; }
+  const open3 = m => { const er = new Uint8Array(N), o = new Uint8Array(N);
+    for (let y=1;y<H-1;y++) for (let x=1;x<W-1;x++){ const i=y*W+x; let v=1; for (let dy=-1;dy<=1&&v;dy++) for (let dx=-1;dx<=1;dx++) if (!m[i+dy*W+dx]){ v=0; break; } er[i]=v; }
+    for (let y=1;y<H-1;y++) for (let x=1;x<W-1;x++){ const i=y*W+x; let v=0; for (let dy=-1;dy<=1&&!v;dy++) for (let dx=-1;dx<=1;dx++) if (er[i+dy*W+dx]){ v=1; break; } o[i]=v; }
+    return o; };
+  const blobs = [];
+  for (const [mask, kind] of [[open3(green),"g"],[open3(red),"r"]]){
+    const seen = new Uint8Array(N);
+    for (let s0=0;s0<N;s0++){ if (!mask[s0] || seen[s0]) continue; let sp=0; stack[sp++]=s0; seen[s0]=1; const pix=[];
+      while (sp){ const p=stack[--sp]; pix.push(p); const x=p%W, y=(p-x)/W;
+        for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++){ if (!dx&&!dy) continue; const xx=x+dx, yy=y+dy; if (xx<0||yy<0||xx>=W||yy>=H) continue; const q=yy*W+xx; if (mask[q] && !seen[q]){ seen[q]=1; stack[sp++]=q; } } }
+      if (pix.length >= 18){ let sx=0, sy=0; for (const p of pix){ sx+=p%W; sy+=Math.floor(p/W); } blobs.push({k:kind, a:pix.length, x:sx/pix.length, y:sy/pix.length, pix}); } } }
+  if (!blobs.length) return {err: "shots", ell};
+  const med = arr => { const s=[...arr].sort((p,q)=>p-q); const n=s.length; return n%2 ? s[(n-1)/2] : (s[n/2-1]+s[n/2])/2; };
+  const gA = blobs.filter(b=>b.k==="g").map(b=>b.a), areas = gA.length ? gA : blobs.map(b=>b.a);
+  const m0 = med(areas), core = areas.filter(a => a > 0.6*m0 && a < 1.4*m0), single = core.length ? med(core) : m0;
+  const keep = blobs.filter(b => b.a >= 0.3*single), greens = keep.filter(b=>b.k==="g"), reds = keep.filter(b=>b.k==="r").sort((p,q)=>q.a-p.a);
+  const rr = Math.sqrt(single/Math.PI);
+  const peaks = b => {   // chamfer distance transform inside the blob, then well-separated maxima
+    let x0=W,x1=0,y0=H,y1=0; for (const p of b.pix){ const x=p%W,y=(p-x)/W; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+    const w=x1-x0+3, h=y1-y0+3, dt=new Float32Array(w*h); const INF=1e9;
+    dt.fill(0); for (const p of b.pix){ const x=p%W,y=(p-x)/W; dt[(y-y0+1)*w+(x-x0+1)] = INF; }
+    for (let y=1;y<h-1;y++) for (let x=1;x<w-1;x++){ const i=y*w+x; if (!dt[i]) continue; dt[i]=Math.min(dt[i], dt[i-1]+1, dt[i-w]+1, dt[i-w-1]+1.4142, dt[i-w+1]+1.4142); }
+    for (let y=h-2;y>0;y--) for (let x=w-2;x>0;x--){ const i=y*w+x; if (!dt[i]) continue; dt[i]=Math.min(dt[i], dt[i+1]+1, dt[i+w]+1, dt[i+w+1]+1.4142, dt[i+w-1]+1.4142); }
+    const cand=[]; for (let i=0;i<w*h;i++) if (dt[i] > 0.55*rr) cand.push(i); cand.sort((p,q)=>dt[q]-dt[p]);
+    const pk=[]; for (const i of cand){ const x=i%w, y=(i-x)/w; if (pk.every(([px,py]) => (x-px)**2+(y-py)**2 > (0.9*rr)**2)) pk.push([x,y]); }
+    return Math.max(1, pk.length); };
+  const k = greens.map(b => { const ka=b.a/single, kp = ka > 1.25 ? peaks(b) : 1; return Math.max(1, Math.min(kp, Math.ceil(ka+0.2))); });
+  const target = expected ? expected - Math.min(1, reds.length) : 0;
+  if (target > 0 && greens.length){
+    let sumk = k.reduce((p,q)=>p+q,0);
+    while (sumk < target){ let bi=0; for (let j=1;j<greens.length;j++) if (greens[j].a/k[j] > greens[bi].a/k[bi]) bi=j; k[bi]++; sumk++; }
+    while (sumk > target && k.some(v=>v>1)){ let bi=-1; for (let j=0;j<greens.length;j++) if (k[j]>1 && (bi<0 || greens[j].a/k[j] < greens[bi].a/k[bi])) bi=j; k[bi]--; sumk--; } }
+  const kmeans = (pix, K) => {
+    const P = pix.map(p => [p%W, Math.floor(p/W)]); let bestC=null, bestI=Infinity;
+    for (let att=0; att<8; att++){
+      const C = [P[Math.floor(rnd()*P.length)].slice()];
+      while (C.length < K){ const d2 = P.map(p => Math.min(...C.map(c => (p[0]-c[0])**2+(p[1]-c[1])**2))); const tot=d2.reduce((a,b)=>a+b,0); let r=rnd()*tot, j=0; while (j<P.length-1 && (r-=d2[j]) > 0) j++; C.push(P[j].slice()); }
+      let inert = 0;
+      for (let it=0; it<60; it++){ const acc = C.map(()=>[0,0,0]); inert = 0;
+        for (const p of P){ let bi=0, bd=Infinity; C.forEach((c,ci)=>{ const d=(p[0]-c[0])**2+(p[1]-c[1])**2; if (d<bd){ bd=d; bi=ci; } }); acc[bi][0]+=p[0]; acc[bi][1]+=p[1]; acc[bi][2]++; inert+=bd; }
+        let mv = 0; C.forEach((c,ci)=>{ if (acc[ci][2]){ const nx=acc[ci][0]/acc[ci][2], ny=acc[ci][1]/acc[ci][2]; mv=Math.max(mv,Math.hypot(nx-c[0],ny-c[1])); c[0]=nx; c[1]=ny; } });
+        if (mv < 0.05) break; }
+      if (inert < bestI){ bestI = inert; bestC = C.map(c=>c.slice()); } }
+    return bestC; };
+  const px = [];
+  greens.forEach((b,j) => { if (k[j] === 1) px.push([b.x,b.y,"g"]); else kmeans(b.pix, k[j]).forEach(c => px.push([c[0],c[1],"g"])); });
+  if (reds.length) px.push([reds[0].x, reds[0].y, "r"]);
+  const toMm = (x,y) => { const dx=x-ell.cx, dy=y-ell.cy, c=Math.cos(ell.t), s=Math.sin(ell.t), u=(dx*c+dy*s)/ell.a*black, v=(-dx*s+dy*c)/ell.b*black;
+    return {x: u*c - v*s, y: -(u*s + v*c)}; };
+  return {ell, shots: px.map(([x,y,kk]) => ({...toMm(x,y), px:x, py:y, last: kk==="r"})), hasLast: reds.length > 0};
+}
+
 /* ---- Phase 2: target geometry (ISSF 300m rifle target, mm) ---- */
 let T300 = null; // current target geometry, set by useGeom()
 function shotScore(d){
@@ -1275,6 +1470,8 @@ function openPlotter(sessionId, pos, ser){
     <div class="livebar" id="pLive"></div>
     <div class="lastshot" id="pLast"></div>
     <div class="hint" id="pHint"></div>
+    <div class="readrow"><button type="button" id="pRead">${camIcon()} Read electronic target screen</button><input type="file" id="pReadF" accept="image/*" hidden></div>
+    <div id="pReadBox"></div>
     <div class="tgtwrap" id="tgtWrap"></div>
     <details class="more"><summary>More: wind and time for this series</summary><div class="fields"><div class="field"><label for="pWind">Wind this series</label><input id="pWind" placeholder="e.g. 3 o'clock, 2–4 m/s"></div><div class="field"><label for="pTime">${evOf(s) === "rapid" ? "Time taken (seconds)" : "Time taken (minutes)"}${evOf(s) === "rapid" && s.timeLimit ? ` · limit ${s.timeLimit} s` : ""}</label><input id="pTime" inputmode="decimal" placeholder="${evOf(s) === "rapid" ? "e.g. 50" : "e.g. 9"}"></div></div></details>
     <div class="row"><button type="button" id="pUndo">Undo</button><button type="button" class="ghost" id="pClear">Clear</button><span class="spacer"></span><span class="num" id="pCount"></span></div>
@@ -1297,6 +1494,7 @@ function openPlotter(sessionId, pos, ser){
       if (q){ const d = Math.hypot(q.x, q.y), sc = shotScore(d); le.innerHTML = `Shot ${shots.length}: <b>${sc.int}${sc.x ? " (inner ten)" : ""}</b> · ${sc.dec.toFixed(1)} · <b>${cm(d)} cm</b> from centre${d >= 1 ? `, ${Math.abs(q.x) >= 1 ? cm(Math.abs(q.x)) + " cm " + (q.x > 0 ? "right" : "left") : ""}${Math.abs(q.x) >= 1 && Math.abs(q.y) >= 1 ? " and " : ""}${Math.abs(q.y) >= 1 ? cm(Math.abs(q.y)) + " cm " + (q.y > 0 ? "high" : "low") : ""}` : ""}`; }
       else le.textContent = "Tap the target where your first shot hit."; }
     $p("#pUndo").disabled = !undo.length; $p("#pClear").disabled = !shots.length;
+    readCheck();
     const st = stats(shots);
     $p("#pRes").innerHTML = st ? statsBlock(st) + `<div class="grid-scroll"><table class="series">
       <tr><th>SHOT</th>${st.sc.map((_,i)=>`<th>${i+1}</th>`).join("")}</tr>
@@ -1314,8 +1512,63 @@ function openPlotter(sessionId, pos, ser){
       $p("#pMsg").textContent = ""; draw();
     });
   };
-  p.querySelectorAll("#pPos button").forEach(b => b.onclick = () => { P = b.dataset.k; S = firstEmpty(P); shots = load(); undo = []; draw(); loadMeta(); });
-  $p("#pSer").onchange = () => { S = +$p("#pSer").value; shots = load(); undo = []; draw(); loadMeta(); };
+  /* electronic target screen photo -> shots */
+  let readInfo = null;
+  const readCheck = () => {
+    const el = $p("#pReadChk"); if (!el || !readInfo) return;
+    const v = parseFloat(($p("#pReadTot").value||"").replace(",", ".")), st = stats(shots);
+    if (!Number.isFinite(v)){ el.className = "msg"; el.textContent = "Type the series total from the screen to check the reading."; return; }
+    const dec = /[.,]/.test($p("#pReadTot").value), mine = st ? (dec ? Math.round(st.dec*10)/10 : st.total) : 0;
+    if (Math.abs(mine - v) < 0.05){ el.className = "msg ok"; el.textContent = `✓ Matches the screen: ${mine}`; }
+    else { el.className = "msg err"; el.textContent = `The app reads ${mine}, the screen shows ${v}. Compare the shots with the photo and fix the ones in the wrong place.`; }
+  };
+  const drawReadPhoto = (img, r) => {
+    const cv = $p("#pReadCv"); if (!cv) return;
+    const sc = Math.min(1, 900/Math.max(img.naturalWidth, img.naturalHeight)) * r.scale;
+    const e = r.ell, pad = 2.25, cx = e.cx/r.scale, cy = e.cy/r.scale, half = Math.max(e.a, e.b)*pad/r.scale;
+    const x0 = Math.max(0, cx-half), y0 = Math.max(0, cy-half), x1 = Math.min(img.naturalWidth, cx+half), y1 = Math.min(img.naturalHeight, cy+half);
+    const k = Math.min(1, 640/(x1-x0)); cv.width = Math.round((x1-x0)*k); cv.height = Math.round((y1-y0)*k);
+    const c = cv.getContext("2d"); c.drawImage(img, x0, y0, x1-x0, y1-y0, 0, 0, cv.width, cv.height);
+    const tx = x => (x/r.scale - x0)*k, ty = y => (y/r.scale - y0)*k;
+    c.strokeStyle = "#d946ef"; c.lineWidth = 2; c.beginPath(); c.ellipse(tx(e.cx), ty(e.cy), e.a/r.scale*k, e.b/r.scale*k, e.t, 0, 2*Math.PI); c.stroke();
+    const rad = Math.max(7, cv.width/60);
+    r.shots.forEach((q,i) => { c.lineWidth = 2.5; c.strokeStyle = q.last ? "#ef4444" : "#facc15"; c.beginPath(); c.arc(tx(q.px), ty(q.py), rad, 0, 2*Math.PI); c.stroke();
+      c.font = `600 ${Math.round(rad*1.5)}px IBM Plex Mono,monospace`; c.lineWidth = 3; c.strokeStyle = "#000"; c.fillStyle = "#ffd34d";
+      c.strokeText(String(i+1), tx(q.px)+rad, ty(q.py)-rad); c.fillText(String(i+1), tx(q.px)+rad, ty(q.py)-rad); });
+  };
+  $p("#pRead").onclick = () => $p("#pReadF").click();
+  $p("#pReadF").onchange = async () => {
+    const file = $p("#pReadF").files[0]; $p("#pReadF").value = ""; if (!file) return;
+    const box = $p("#pReadBox"); box.innerHTML = `<div class="readbox"><div class="muted">Reading the screen photo…</div></div>`;
+    try {
+      const url = URL.createObjectURL(file);
+      const img = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; });
+      const scale = Math.min(1, 1280/Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth*scale); c.height = Math.round(img.naturalHeight*scale);
+      const cx2 = c.getContext("2d", {willReadFrequently:true}); cx2.drawImage(img, 0, 0, c.width, c.height);
+      await new Promise(r => setTimeout(r, 30));
+      const r = readScreen(cx2.getImageData(0, 0, c.width, c.height), {black: T300.black, expected: spr});
+      if (r.err){ box.innerHTML = `<div class="readbox"><div class="msg err">${r.err === "target" ? "Could not find the target on this photo." : "Could not find any shots on this photo."}</div>${readTips}</div>`; URL.revokeObjectURL(url); return; }
+      r.scale = scale;
+      const got = r.shots.slice(0, spr).map(q => ({x: Math.round(q.x*10)/10, y: Math.round(q.y*10)/10}));
+      undo.push(JSON.stringify(shots)); shots = got; R = T300.zooms[0][0];
+      readInfo = {n: got.length, last: r.hasLast};
+      box.innerHTML = `<div class="readbox">
+        <div class="row" style="align-items:flex-start"><b>Read ${got.length} shot${got.length===1?"":"s"} from the screen</b><span class="spacer"></span><button type="button" class="ghost" id="pReadX">Hide photo</button></div>
+        <canvas id="pReadCv" aria-label="Screen photo with the shots the app found"></canvas>
+        <div class="muted" style="font-size:13px">Compare the numbered shots on the photo with the target below. A wrong shot: tap it on the target to remove it, then tap where it should be. ${r.hasLast ? "The red shot on the screen is saved as the last shot." : "The last (red) shot was not found, so the shot order may differ."}</div>
+        <div class="field"><label for="pReadTot">Series total shown on the screen</label><input id="pReadTot" inputmode="decimal" placeholder="e.g. 144 or 151.6"></div>
+        <div class="msg" id="pReadChk"></div></div>`;
+      drawReadPhoto(img, r); URL.revokeObjectURL(url);
+      $p("#pReadTot").oninput = readCheck;
+      $p("#pReadX").onclick = () => { const cv = $p("#pReadCv"); const hid = cv.style.display === "none"; cv.style.display = hid ? "" : "none"; $p("#pReadX").textContent = hid ? "Hide photo" : "Show photo"; };
+      draw();
+      if (got.length !== spr) $p("#pMsg").textContent = `Found ${got.length} of ${spr} shots. Add or remove shots to match the screen.`;
+    } catch(e){ box.innerHTML = `<div class="readbox"><div class="msg err">Could not read this photo.</div>${readTips}</div>`; }
+  };
+  const readTips = `<ul class="muted" style="font-size:13px;margin:6px 0 0;padding-left:18px"><li>Hold the phone straight in front of the screen.</li><li>Avoid glare and reflections from lights or the sun.</li><li>Use the normal view, not Zoom, with the whole black and the rings in the photo.</li></ul>`;
+  p.querySelectorAll("#pPos button").forEach(b => b.onclick = () => { P = b.dataset.k; S = firstEmpty(P); shots = load(); undo = []; readInfo = null; $p("#pReadBox").innerHTML = ""; draw(); loadMeta(); });
+  $p("#pSer").onchange = () => { S = +$p("#pSer").value; shots = load(); undo = []; readInfo = null; $p("#pReadBox").innerHTML = ""; draw(); loadMeta(); };
   p.querySelectorAll("#pZoom button").forEach(b => b.onclick = () => { R = +b.dataset.r; draw(); });
   $p("#pUndo").onclick = () => { if (undo.length){ shots = JSON.parse(undo.pop()); draw(); } };
   $p("#pClear").onclick = () => { undo.push(JSON.stringify(shots)); shots = []; draw(); };
