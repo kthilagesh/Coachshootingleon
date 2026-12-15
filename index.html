@@ -2001,10 +2001,8 @@ async function submitToCoach(id){
   const p = sheet(`<div class="row"><h2>Submit to coach</h2><span class="spacer"></span><button class="ghost" id="sx">Close</button></div>
     <p style="margin:0">${esc(shooterLabel(sh))} · ${esc(fmtDate(s.date))} · <b class="num">${c.total}</b>/${c.max}</p>
     <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px">
-      <li>Tap <b>Open submit form</b>.</li><li>${scr.length ? `Add the screen photos under <b>Target photos</b> on the form, and any target card photos your coach asks for.` : "Add target photos if your coach asks."}</li><li>Tap <b>Submit to coach</b> on the form.</li></ol>
-    ${scr.length ? `<div class="readbox"><b>${scr.length} screen photo${scr.length>1?"s":""} in this session</b>
-      <div class="muted" style="font-size:13px">Save them to the phone first, so you can pick them on the form.</div>
-      <button type="button" id="sSave">${camIcon()} Save screen photos to phone</button></div>` : ""}
+      <li>Tap <b>Open submit form</b>.</li>${scr.length ? "" : "<li>Add target photos if your coach asks.</li>"}<li>Tap <b>Submit to coach</b> on the form.</li></ol>
+    ${scr.length ? `<div class="muted" style="font-size:13px">Every shot read from the screen goes to the coach with the session. The ${scr.length} screen photo${scr.length>1?"s stay":" stays"} saved in Range Card on this phone.</div>` : ""}
     <a class="btn primary" id="sGo" href="${esc(url)}" target="_blank" rel="noopener" style="justify-content:center;text-decoration:none;font-size:17px;min-height:52px">Open submit form</a>
     <p class="msg" style="margin:0">Your scores are already filled in on the form.</p>`);
   p.querySelector("#sx").onclick = closeSheet;
