@@ -1492,6 +1492,8 @@ function openPlotter(sessionId, pos, ser, opt){
     return (pl?.sh || []).map(q => ({x:q.x, y:q.y})); };
   let shots = load();
   const touched = () => { if (src === "screen") ed = true; };
+  const blobStack = [];   // undo of a screen reading or Clear restores how the series was entered
+  const pushState = () => { undo.push(JSON.stringify({pre:1, sh:shots, src, ed, chk})); blobStack.push(readBlob); };
   const loadMeta = () => { const pl = (s.plots||[]).find(x => x.p === P && x.s === S); $p("#pWind").value = pl?.w || ""; $p("#pTime").value = pl?.t ?? ""; };
   const p = sheet(`
     <div class="row"><h2>Plot shots</h2><span class="spacer"></span><button class="ghost" id="px">Close</button></div>
@@ -1541,7 +1543,7 @@ function openPlotter(sessionId, pos, ser, opt){
     // tap empty target = add a shot; tap a shot = remove it; drag a shot = move it
     const toMm = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return {x:q.x, y:-q.y}; };
     const mmPerPx = () => (2*R) / Math.max(1, svg.getBoundingClientRect().width);
-    const hitAt = (x, y) => { const tol = Math.max(T300.br*(T300.key === "300" ? 1.6 : 0.25), R/80, 14*mmPerPx()); let bi = -1, bd = Infinity;
+    const hitAt = (x, y) => { const tol = Math.max(T300.br*(T300.key === "300" ? 1.6 : 0.25), R/80, 8*mmPerPx()); let bi = -1, bd = Infinity;
       shots.forEach((sh,i) => { const d = Math.hypot(sh.x-x, sh.y-y); if (d <= tol && d < bd){ bd = d; bi = i; } }); return bi; };
     let drag = null;
     svg.addEventListener("touchstart", e => { const t = e.touches[0]; if (!t) return; const m = toMm(t.clientX, t.clientY); if (hitAt(m.x, m.y) >= 0) e.preventDefault(); }, {passive:false});
@@ -1623,7 +1625,7 @@ function openPlotter(sessionId, pos, ser, opt){
       if (r.err){ box.innerHTML = `<div class="readbox"><div class="msg err">${r.err === "target" ? "Could not find the target on this photo." : "Could not find any shots on this photo."}</div>${readTips}</div>`; URL.revokeObjectURL(url); return; }
       r.scale = scale;
       const got = r.shots.slice(0, cap()).map(q => ({x: Math.round(q.x*10)/10, y: Math.round(q.y*10)/10}));
-      undo.push(JSON.stringify(shots)); shots = got; R = T300.zooms[0][0];
+      pushState(); shots = got; R = T300.zooms[0][0];
       src = "screen"; ed = false; readBlob = await shrink(file, 1600);
       readInfo = {n: got.length, last: r.hasLast}; const st0 = stats(got);
       chk = {read: st0 ? st0.total : 0, readDec: st0 ? Math.round(st0.dec*10)/10 : 0, screen: null};
@@ -1641,11 +1643,15 @@ function openPlotter(sessionId, pos, ser, opt){
     } catch(e){ box.innerHTML = `<div class="readbox"><div class="msg err">Could not read this photo.</div>${readTips}</div>`; }
   };
   const readTips = `<ul class="muted" style="font-size:13px;margin:6px 0 0;padding-left:18px"><li>Hold the phone straight in front of the screen.</li><li>Avoid glare and reflections from lights or the sun.</li><li>Use the normal view, not Zoom, with the whole black and the rings in the photo.</li></ul>`;
-  p.querySelectorAll("#pPos button").forEach(b => b.onclick = () => { P = b.dataset.k; S = firstEmpty(P); shots = load(); undo = []; readInfo = null; $p("#pReadBox").innerHTML = ""; showSaved(); draw(); loadMeta(); });
-  $p("#pSer").onchange = () => { S = +$p("#pSer").value; shots = load(); undo = []; readInfo = null; $p("#pReadBox").innerHTML = ""; showSaved(); draw(); loadMeta(); };
+  p.querySelectorAll("#pPos button").forEach(b => b.onclick = () => { P = b.dataset.k; S = firstEmpty(P); shots = load(); undo = []; blobStack.length = 0; readInfo = null; $p("#pReadBox").innerHTML = ""; showSaved(); draw(); loadMeta(); });
+  $p("#pSer").onchange = () => { S = +$p("#pSer").value; shots = load(); undo = []; blobStack.length = 0; readInfo = null; $p("#pReadBox").innerHTML = ""; showSaved(); draw(); loadMeta(); };
   p.querySelectorAll("#pZoom button").forEach(b => b.onclick = () => { R = +b.dataset.r; draw(); });
-  $p("#pUndo").onclick = () => { if (undo.length){ shots = JSON.parse(undo.pop()); draw(); } };
-  $p("#pClear").onclick = () => { undo.push(JSON.stringify(shots)); shots = []; src = "hand"; ed = false; readBlob = null; readInfo = null; $p("#pReadBox").innerHTML = ""; draw(); };
+  $p("#pUndo").onclick = () => { if (!undo.length) return;
+    const u = JSON.parse(undo.pop());
+    if (u && u.pre){ shots = u.sh; src = u.src; ed = u.ed; chk = u.chk; readBlob = blobStack.pop() || null; readInfo = null; $p("#pReadBox").innerHTML = ""; showSaved(); }
+    else shots = u;
+    draw(); };
+  $p("#pClear").onclick = () => { pushState(); shots = []; src = "hand"; ed = false; readBlob = null; readInfo = null; $p("#pReadBox").innerHTML = ""; draw(); };
   $p("#px").onclick = closeSheet;
   $p("#pSave").onclick = async () => {
     const cur = state.sessions.find(x => x.id === sessionId); if (!cur) return;
@@ -1710,7 +1716,7 @@ function goalsCard(sh, ss){
     ${gg ? `<div class="goalrow"><span>Best group <span class="muted">(last 10 sessions) · goal ${gg.toFixed(1)} cm</span></span>${bar(bg, gg, true)}</div>` : ""}</div>`;
 }
 function shotOrderCard(ss){
-  const seqs = []; ss.forEach(s => { useGeom(s); (s.plots||[]).forEach(pl => { if ((pl.sh||[]).length >= 3) seqs.push(pl.sh.map(q => shotScore(Math.hypot(q.x,q.y)).dec)); }); });
+  const seqs = []; ss.forEach(s => { useGeom(s); (s.plots||[]).forEach(pl => { if ((pl.sh||[]).length >= 3 && !(pl.s < 0) && pl.src !== "screen") seqs.push(pl.sh.map(q => shotScore(Math.hypot(q.x,q.y)).dec)); }); });
   if (!seqs.length) return "";
   const L = Math.max(...seqs.map(q => q.length)), rows = [];
   for (let i=0;i<L;i++){ const v = seqs.map(q => q[i]).filter(x => x !== undefined); if (v.length) rows.push([i+1, v.reduce((a,b)=>a+b,0)/v.length, v.length]); }
@@ -2325,7 +2331,7 @@ function flowGroups(ctx){
   const $p = q => p.querySelector(q);
   const groups = ss => {
     const out = [];
-    (ss.plots||[]).filter(pl => pl.p === P && pl.sh?.length).forEach(pl => out.push({s: pl.s, pts: pl.sh.map(q => ({x:q.x, y:q.y})), plot:true}));
+    (ss.plots||[]).filter(pl => pl.p === P && pl.sh?.length && !(pl.s < 0)).forEach(pl => out.push({s: pl.s, pts: pl.sh.map(q => ({x:q.x, y:q.y})), plot:true}));
     (ss.photos||[]).forEach((ph,i) => { if (ph.pos === P && ph.an?.ppm && ph.an.shots?.length) out.push({s: ph.series ?? null, pts: anToMm(ph.an), photo:i}); });
     return out.map(g => ({...g, st: stats(g.pts)})).filter(g => g.st).sort((a,b) => (a.s ?? 99) - (b.s ?? 99));
   };
