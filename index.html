@@ -116,8 +116,14 @@ table.series tr.grand td{font-weight:700;background:var(--soft)}
 /* Phase 2: analyser + pattern */
 :root{--tgt-black:#1c201e;--tgt-paper:#f4f2ea;--tgt-ring-on-black:#d9d5c8;--tgt-ring-on-paper:#3a3f3c}
 .sheet .panel.wide{max-width:980px}
+.sheet .panel>*{flex-shrink:0}
 .hint{font-size:14px;background:var(--soft);border-radius:8px;padding:10px 12px;border-left:3px solid var(--accent)}
-.readrow button{width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+.readrow{display:flex;flex-direction:column;gap:6px}.readrow button{width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+.readtip{font-size:12.5px;color:var(--muted);line-height:1.35}
+.nextbar{display:flex;flex-direction:column;gap:3px;background:#ecfdf5;border:1px solid #86efac;border-radius:10px;padding:10px 12px;font-size:14px;color:#14532d}
+.srctag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);white-space:normal;line-height:1.3}
+.srctag svg{width:13px;height:13px}.srctag.screen{color:#0e7490;border-color:#67e8f9;background:#ecfeff}.srctag.card{color:#7c3aed;border-color:#c4b5fd;background:#f5f3ff}
+#tgtWrap svg [data-shot]{cursor:grab}
 .readbox{display:flex;flex-direction:column;gap:8px;background:var(--soft);border-radius:10px;padding:10px 12px}
 .readbox canvas{width:100%;height:auto;border-radius:8px;background:#000}
 .msg.ok{color:#15803d;font-weight:600}
@@ -543,7 +549,7 @@ function renderShooter(id){
       `<button class="primary big" id="bigLog">+ Log a session</button>
        <button class="quick" id="quickHere">${quickTarget()}<span><b>Plot shots now</b><span class="muted" style="font-size:14px">Tap where each shot hit on the target. Score and group size work out as you go.</span></span></button>`;
   } else if (tab === "records") {
-    body = discSeg + strip + posCard + goalsCard(sh, scored) + galleryCard(ss) + patternCard(ss) + shotOrderCard(ss) +
+    body = discSeg + strip + posCard + goalsCard(sh, scored) + screenCard(all) + galleryCard(ss) + patternCard(ss) + shotOrderCard(ss) +
       (sh.notes ? `<div class="remark"><div class="label">Coach notes</div>${esc(sh.notes)}</div>` : "") + sessionsHtml;
   } else {
     const clickTxt = Number(sh.clickMm) > 0 && Number(sh.clickDist) > 0 ? `${esc(sh.clickMm)} mm at ${esc(sh.clickDist)} m` : "Not set · add it to see corrections in clicks";
@@ -618,6 +624,7 @@ function sessionBlock(s, idx){
       ${cond ? `<div class="muted" style="font-size:13px">${esc(cond)}</div>` : ""}
       ${plotsBlock(s)}
       ${photos ? `<div class="thumbs">${photos}</div>` : ""}
+      ${s.links?.length ? `<div style="font-size:14px"><span class="label">Photos sent with the submit form</span><br>${s.links.map((l,k) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name || "photo " + (k+1))}</a>`).join("<br>")}</div>` : ""}
       ${grp ? `<div><span class="label">Group size</span><div style="margin-top:4px">${grp}</div></div>` : ""}
       ${s.coachRemarks ? `<div class="remark"><div class="label">Coach remarks</div>${esc(s.coachRemarks)}</div>` : ""}
       ${s.review && (s.review.well || s.review.work || s.review.action) ? `<div class="remark" style="border-color:var(--p)"><div class="label">Review</div>${s.review.well ? `<div><b>Went well:</b> ${esc(s.review.well)}</div>` : ""}${s.review.work ? `<div><b>Needs work:</b> ${esc(s.review.work)}</div>` : ""}${s.review.action ? `<div><b>Next action:</b> ${esc(s.review.action)}</div>` : ""}</div>` : ""}
@@ -636,6 +643,7 @@ function askDeleteSession(btn){
     try {
       await state.db.collection("sessions").doc(id).delete();
       if (state.assets) for (const p of (s?.photos||[])) { try { await state.assets.delete(p.id); } catch(e){} }
+      if (state.assets) for (const pl of (s?.plots||[])) if (pl.img) { try { await state.assets.delete(pl.img); } catch(e){} }
       toast("Session deleted");
     } catch(e){ toast("Couldn't delete: " + (e.message||e.code||"try again")); }
   };
@@ -724,7 +732,7 @@ function openShooterForm(sh){
     p.querySelector("#shConfirm").innerHTML = `<div class="confirm"><span>${n ? `${n} session${n>1?"s":""} will be deleted with this shooter.` : "Delete this shooter?"}</span><span class="spacer"></span><button type="button" class="danger" id="shYes">Delete</button></div>`;
     p.querySelector("#shYes").onclick = async () => {
       try {
-        for (const s of sessionsFor(sh.id)) { await state.db.collection("sessions").doc(s.id).delete(); if (state.assets) for (const ph of (s.photos||[])) { try{await state.assets.delete(ph.id);}catch(e){} } }
+        for (const s of sessionsFor(sh.id)) { await state.db.collection("sessions").doc(s.id).delete(); if (state.assets) for (const ph of (s.photos||[])) { try{await state.assets.delete(ph.id);}catch(e){} } if (state.assets) for (const pl of (s.plots||[])) if (pl.img) { try{await state.assets.delete(pl.img);}catch(e){} } }
         await state.db.collection("shooters").doc(sh.id).delete();
         closeSheet(); location.hash = "squad"; toast("Shooter deleted");
       } catch(err){ toast("Couldn't delete: " + (err.message||err.code||"try again")); }
@@ -1399,11 +1407,32 @@ async function autoScoreBlob(blob){
 
 /* ---- plot shots on a drawn ISSF 300m target ---- */
 const plotShots = s => (s.plots||[]).map(pl => ({...pl, st: stats((pl.sh||[]).map(q => ({x:q.x, y:q.y})))}));
+const srcLabel = pl => { const k = pl.src || (pl.imported ? "" : "hand");
+  const ck = pl.chk && pl.chk.screen !== null && pl.chk.screen !== undefined ? (pl.chk.fin !== null && Math.abs(Number(pl.chk.fin) - Number(pl.chk.screen)) < 0.05 ? " ✓" : ` · screen ${pl.chk.screen}`) : "";
+  return k === "screen" ? (pl.ed ? "Read from screen, corrected" : "Read from screen") + ck : k === "card" ? "Photo of card" : k === "hand" ? "Plotted by hand" : ""; };
+const srcChip = pl => { const t = srcLabel(pl); return t ? `<span class="srctag ${esc(pl.src || "hand")}">${pl.img ? camIcon() : ""}${esc(t)}</span>` : ""; };
+function screenCard(ss){   // how well screen photos were read: first reading vs the total typed from the screen
+  const rows = []; ss.forEach(s => (s.plots||[]).forEach(pl => { if (pl.src === "screen") rows.push({s, pl}); }));
+  if (!rows.length) return "";
+  const checked = rows.filter(r => r.pl.chk && r.pl.chk.screen !== null && r.pl.chk.screen !== undefined && Number.isFinite(Number(r.pl.chk.screen)));
+  const firstOk = checked.filter(r => { const c = r.pl.chk, sc = Number(c.screen); return /\./.test(String(c.screen)) ? Math.abs((c.readDec ?? c.read) - sc) < 0.05 : c.read === sc; });
+  const nowOk = checked.filter(r => r.pl.chk.fin !== null && r.pl.chk.fin !== undefined && Math.abs(Number(r.pl.chk.fin) - Number(r.pl.chk.screen)) < 0.05);
+  const pct = checked.length ? Math.round(100*firstOk.length/checked.length) : null;
+  const last = checked.slice().sort((a,b) => (b.s.date||"").localeCompare(a.s.date||"") || (b.pl.at||0) - (a.pl.at||0)).slice(0, 6);
+  return `<div class="card" style="gap:10px">
+    <div class="row"><h2>Screen reading</h2><span class="spacer"></span><span class="label">electronic target photos</span></div>
+    <div class="strip" style="margin:0"><div><div class="label">Series read</div><div class="v">${rows.length}</div></div>
+      <div><div class="label">Matched first time</div><div class="v">${pct === null ? "—" : pct + "%"}</div><div class="label">${firstOk.length} of ${checked.length} checked</div></div>
+      <div><div class="label">Match after fixing</div><div class="v">${nowOk.length}</div><div class="label">of ${checked.length}</div></div></div>
+    ${last.length ? `<div style="font-size:13px;display:flex;flex-direction:column;gap:2px">${last.map(({s,pl}) => { const c = pl.chk, ok = Math.abs(Number(c.fin) - Number(c.screen)) < 0.05;
+      return `<div>${esc(fmtDate(s.date))} · <span class="pos ${esc(pl.p)}" style="font-size:11px">${esc(pl.p)}</span> ${pl.s < 0 ? "Sighters" : "S" + (pl.s+1)} · read <b>${c.read}</b> · screen <b>${c.screen}</b>${c.fin !== null && c.fin !== undefined && Number(c.fin) !== Number(c.read) ? ` · saved <b>${c.fin}</b>` : ""} ${ok ? `<span style="color:var(--good)">✓</span>` : `<span style="color:var(--crit)">✗</span>`}</div>`; }).join("")}</div>` : `<div class="muted" style="font-size:13px">No screen totals typed yet.</div>`}
+  </div>`;
+}
 function plotsBlock(s){
   const list = plotShots(s);
   const rows = list.map(pl => `<button class="plotrow" data-plot="${esc(s.id)}" data-pp="${esc(pl.p)}" data-ps="${pl.s}">
-      <span class="pos ${esc(pl.p)}">${esc(pl.p)}</span><span>Series ${pl.s+1}</span>
-      <span class="num"><b>${pl.st ? pl.st.total : 0}</b>/${(pl.sh||[]).length*10}${pl.st && pl.st.n > 1 ? ` · group ${cm(gsz(pl.st))} cm` : ""}${pl.t ? ` · <span class="${pl.tu === "s" && s.timeLimit && pl.t > s.timeLimit ? "overtime" : ""}">${pl.t} ${pl.tu || "min"}${pl.tu === "s" && s.timeLimit && pl.t > s.timeLimit ? " (over time)" : ""}</span>` : ""}${pl.w ? ` · wind ${esc(pl.w)}` : ""}</span><span class="spacer"></span><span class="label">Edit</span></button>`).join("");
+      <span class="pos ${esc(pl.p)}">${esc(pl.p)}</span><span style="display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;flex:1 1 auto"><span>${pl.s < 0 ? "Sighters" : "Series " + (pl.s+1)}</span>${srcChip(pl)}</span>
+      <span class="num" style="flex:0 1 auto;text-align:right">${pl.s < 0 ? `<b>${(pl.sh||[]).length}</b> shots` : `<b>${pl.st ? pl.st.total : 0}</b>/${(pl.sh||[]).length*10}`}${pl.st && pl.st.n > 1 ? `<br>group ${cm(gsz(pl.st))} cm` : ""}${pl.t ? ` · <span class="${pl.tu === "s" && s.timeLimit && pl.t > s.timeLimit ? "overtime" : ""}">${pl.t} ${pl.tu || "min"}${pl.tu === "s" && s.timeLimit && pl.t > s.timeLimit ? " (over time)" : ""}</span>` : ""}${pl.w ? ` · wind ${esc(pl.w)}` : ""}</span><span class="spacer"></span><span class="label">Edit</span></button>`).join("");
   return `<div class="plots">${rows ? `<div class="label">Plotted on target</div>${rows}` : ""}
     <button class="plotbtn" data-plot="${esc(s.id)}">${targetIcon()} Plot shots on target</button></div>`;
 }
@@ -1433,8 +1462,8 @@ function targetSvg(R, shots, sel){
   const hr = Math.max(T300.br, R/90);
   shots.forEach((q,i) => {
     const last = i === shots.length-1;
-    g += `<circle cx="${q.x}" cy="${-q.y}" r="${hr}" fill="${last?"#ef4444":"#f59e0b"}" stroke="#fff" stroke-width="${lw*1.6}"/>`;
-    g += `<text x="${q.x + hr*1.3}" y="${-q.y - hr*1.1}" font-size="${Math.max(fs*0.8, Math.min(hr*1.8, R/12))}" fill="#ffd34d" stroke="#000" stroke-width="${lw*2.2}" paint-order="stroke" font-family="IBM Plex Mono,monospace" font-weight="600">${i+1}</text>`;
+    g += `<circle data-shot="${i}" cx="${q.x}" cy="${-q.y}" r="${hr}" fill="${last?"#ef4444":"#f59e0b"}" stroke="#fff" stroke-width="${lw*1.6}"/>`;
+    g += `<text data-shotn="${i}" data-dx="${hr*1.3}" data-dy="${hr*1.1}" x="${q.x + hr*1.3}" y="${-q.y - hr*1.1}" font-size="${Math.max(fs*0.8, Math.min(hr*1.8, R/12))}" fill="#ffd34d" stroke="#000" stroke-width="${lw*2.2}" paint-order="stroke" font-family="IBM Plex Mono,monospace" font-weight="600">${i+1}</text>`;
   });
   if (shots.length > 1){
     const st0 = stats(shots), A = shots[st0.ea], Bq = shots[st0.eb];
@@ -1449,28 +1478,35 @@ function targetSvg(R, shots, sel){
   return `<svg id="tgt" viewBox="${-R} ${-R} ${2*R} ${2*R}" role="img" aria-label="${T300.name} rifle target. Tap where each shot hit.">${g}</svg>`;
 }
 
-function openPlotter(sessionId, pos, ser){
+function openPlotter(sessionId, pos, ser, opt){
   const s = state.sessions.find(x => x.id === sessionId); if (!s) return;
   useGeom(s);
   const n = seriesN(s), spr = sprOf(s);
   const firstEmpty = P => { const i = (s.series?.[P]||[]).slice(0,n).findIndex(v => v === null || v === undefined || v === ""); const used = new Set((s.plots||[]).filter(x=>x.p===P).map(x=>x.s)); if (i >= 0) return i; for (let j=0;j<n;j++) if (!used.has(j)) return j; return 0; };
   let P = pos || posOf(s)[0][0], S = ser ?? firstEmpty(P), R = T300.zooms[1][0], undo = [];
-  const load = () => ((s.plots||[]).find(x => x.p === P && x.s === S)?.sh || []).map(q => ({x:q.x, y:q.y}));
+  let src = "hand", ed = false, readBlob = null, savedImg = null, chk = null;
+  const cap = () => S < 0 ? 30 : spr;                         // sighters: up to 30 shots, not scored
+  const serName = (pp, ss) => `${POS.find(q=>q[0]===pp)[1]} ${ss < 0 ? "sighters" : "series " + (ss+1)}`;   // how this series was entered; screen photo
+  const load = () => { const pl = (s.plots||[]).find(x => x.p === P && x.s === S);
+    src = pl?.src || "hand"; ed = !!pl?.ed; savedImg = pl?.img || null; readBlob = null; chk = pl?.chk || null;
+    return (pl?.sh || []).map(q => ({x:q.x, y:q.y})); };
   let shots = load();
+  const touched = () => { if (src === "screen") ed = true; };
   const loadMeta = () => { const pl = (s.plots||[]).find(x => x.p === P && x.s === S); $p("#pWind").value = pl?.w || ""; $p("#pTime").value = pl?.t ?? ""; };
   const p = sheet(`
     <div class="row"><h2>Plot shots</h2><span class="spacer"></span><button class="ghost" id="px">Close</button></div>
     <div class="muted" style="font-size:13px;margin-top:-8px">${esc(shooterLabel(shooterById(s.shooterId)))} · ${esc(fmtDate(s.date))} · ${spr} shots per series</div>
     <div class="seg" id="pPos">${posOf(s).map(([k,nm]) => `<button type="button" data-k="${k}">${nm}</button>`).join("")}</div>
     <div class="row">
-      <select id="pSer" style="width:auto">${Array.from({length:n},(_,i)=>`<option value="${i}">Series ${i+1}</option>`).join("")}</select>
+      <select id="pSer" style="width:auto"><option value="-1">Sighters</option>${Array.from({length:n},(_,i)=>`<option value="${i}">Series ${i+1}</option>`).join("")}</select>
       <span class="spacer"></span>
       <div class="seg" id="pZoom" style="flex:0 1 auto">${T300.zooms.map(([r,l])=>`<button type="button" data-r="${r}">${l}</button>`).join("")}</div>
     </div>
     <div class="livebar" id="pLive"></div>
     <div class="lastshot" id="pLast"></div>
     <div class="hint" id="pHint"></div>
-    <div class="readrow"><button type="button" id="pRead">${camIcon()} Read electronic target screen</button><input type="file" id="pReadF" accept="image/*" hidden></div>
+    <div class="readrow"><button type="button" id="pRead">${camIcon()} Read electronic target screen</button><input type="file" id="pReadF" accept="image/*" hidden>
+      <div class="readtip">Take the photo after the last shot of the series, on the <b>STOP / End of series</b> screen, in the normal view (not Zoom), straight on and without glare.</div></div>
     <div id="pReadBox"></div>
     <div class="tgtwrap" id="tgtWrap"></div>
     <details class="more"><summary>More: wind and time for this series</summary><div class="fields"><div class="field"><label for="pWind">Wind this series</label><input id="pWind" placeholder="e.g. 3 o'clock, 2–4 m/s"></div><div class="field"><label for="pTime">${evOf(s) === "rapid" ? "Time taken (seconds)" : "Time taken (minutes)"}${evOf(s) === "rapid" && s.timeLimit ? ` · limit ${s.timeLimit} s` : ""}</label><input id="pTime" inputmode="decimal" placeholder="${evOf(s) === "rapid" ? "e.g. 50" : "e.g. 9"}"></div></div></details>
@@ -1484,8 +1520,8 @@ function openPlotter(sessionId, pos, ser){
     p.querySelectorAll("#pPos button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === P));
     p.querySelectorAll("#pZoom button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.r === R));
     $p("#pSer").value = S;
-    $p("#pHint").textContent = shots.length >= spr ? `All ${spr} shots plotted. Tap a shot to remove it, or save.` : `Tap where shot ${shots.length+1} of ${spr} hit. Tap a plotted shot to remove it. Use Centre to zoom in on tight groups.`;
-    $p("#pCount").textContent = `${shots.length}/${spr} shots`;
+    $p("#pHint").textContent = S < 0 ? `Sighters: not counted in the score. Tap where each sighting shot hit (up to 30). Drag a shot to move it, tap it to remove it.` : shots.length >= spr ? `All ${spr} shots plotted. Drag a shot to move it, tap a shot to remove it, or save.` : `Tap where shot ${shots.length+1} of ${spr} hit. Drag a plotted shot to move it, tap it to remove it. Use Centre to zoom in on tight groups.`;
+    $p("#pCount").textContent = S < 0 ? `${shots.length} sighter${shots.length===1?"":"s"}` : `${shots.length}/${spr} shots`;
     { const st2 = stats(shots), lv = $p("#pLive");
       lv.innerHTML = `<div><div class="label">Score</div><div class="v">${st2 ? st2.total : 0}<small>/${shots.length*10}</small></div></div>
         <div><div class="label">Group</div><div class="v">${st2 && st2.n > 1 ? cm(gsz(st2)) : "–"}<small> cm</small></div></div>
@@ -1502,21 +1538,50 @@ function openPlotter(sessionId, pos, ser){
       <tr><th>DEC</th>${st.sc.map(x=>`<td>${x.dec.toFixed(1)}</td>`).join("")}</tr></table></div>` : `<p class="muted" style="margin:0">No shots plotted yet.</p>`;
     $p("#pSave").disabled = !shots.length && !(s.plots||[]).some(x => x.p === P && x.s === S);
     const svg = $p("#tgt");
-    svg.addEventListener("click", e => {
-      const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
-      const q = pt.matrixTransform(svg.getScreenCTM().inverse()), x = q.x, y = -q.y;
-      const hit = shots.findIndex(sh => Math.hypot(sh.x-x, sh.y-y) <= Math.max(T300.br*(T300.key === "300" ? 1.6 : 0.25), R/80));
-      if (hit >= 0){ undo.push(JSON.stringify(shots)); shots.splice(hit,1); }
-      else if (shots.length >= spr){ $p("#pMsg").textContent = `This series already has ${spr} shots.`; return; }
-      else { undo.push(JSON.stringify(shots)); shots.push({x:Math.round(x*10)/10, y:Math.round(y*10)/10}); }
-      $p("#pMsg").textContent = ""; draw();
+    // tap empty target = add a shot; tap a shot = remove it; drag a shot = move it
+    const toMm = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return {x:q.x, y:-q.y}; };
+    const mmPerPx = () => (2*R) / Math.max(1, svg.getBoundingClientRect().width);
+    const hitAt = (x, y) => { const tol = Math.max(T300.br*(T300.key === "300" ? 1.6 : 0.25), R/80, 14*mmPerPx()); let bi = -1, bd = Infinity;
+      shots.forEach((sh,i) => { const d = Math.hypot(sh.x-x, sh.y-y); if (d <= tol && d < bd){ bd = d; bi = i; } }); return bi; };
+    let drag = null;
+    svg.addEventListener("touchstart", e => { const t = e.touches[0]; if (!t) return; const m = toMm(t.clientX, t.clientY); if (hitAt(m.x, m.y) >= 0) e.preventDefault(); }, {passive:false});
+    svg.addEventListener("pointerdown", e => {
+      if (e.button > 0) return; const m = toMm(e.clientX, e.clientY);
+      drag = {i: hitAt(m.x, m.y), sx: e.clientX, sy: e.clientY, moved: false, before: JSON.stringify(shots)};
+      if (drag.i >= 0) { try { svg.setPointerCapture(e.pointerId); } catch(_){} }
     });
+    svg.addEventListener("pointermove", e => {
+      if (!drag || drag.i < 0) return;
+      if (!drag.moved && Math.hypot(e.clientX-drag.sx, e.clientY-drag.sy) < 8) return;
+      drag.moved = true; const m = toMm(e.clientX, e.clientY);
+      shots[drag.i] = {x:Math.round(m.x*10)/10, y:Math.round(m.y*10)/10};
+      const c = svg.querySelector(`[data-shot="${drag.i}"]`), t = svg.querySelector(`[data-shotn="${drag.i}"]`);
+      if (c){ c.setAttribute("cx", m.x); c.setAttribute("cy", -m.y); }
+      if (t){ t.setAttribute("x", m.x + Number(t.dataset.dx)); t.setAttribute("y", -m.y - Number(t.dataset.dy)); }
+      const q = shots[drag.i], d = Math.hypot(q.x, q.y), sc = shotScore(d);
+      $p("#pLast").innerHTML = `Moving shot ${drag.i+1}: <b>${sc.int}</b> · ${sc.dec.toFixed(1)} · <b>${cm(d)} cm</b> from centre`;
+    });
+    const finish = e => {
+      if (!drag) return; const d0 = drag; drag = null;
+      if (d0.i >= 0){
+        undo.push(d0.before); touched();
+        if (!d0.moved) shots.splice(d0.i, 1);
+        $p("#pMsg").textContent = ""; draw(); return;
+      }
+      if (e.type === "pointercancel" || Math.hypot(e.clientX-d0.sx, e.clientY-d0.sy) > 10) return;   // a scroll, not a tap
+      if (shots.length >= cap()){ $p("#pMsg").textContent = S < 0 ? "Up to 30 sighters can be plotted." : `This series already has ${spr} shots.`; return; }
+      const m = toMm(e.clientX, e.clientY);
+      undo.push(d0.before); touched(); shots.push({x:Math.round(m.x*10)/10, y:Math.round(m.y*10)/10});
+      $p("#pMsg").textContent = ""; draw();
+    };
+    svg.addEventListener("pointerup", finish); svg.addEventListener("pointercancel", finish);
   };
   /* electronic target screen photo -> shots */
   let readInfo = null;
   const readCheck = () => {
     const el = $p("#pReadChk"); if (!el || !readInfo) return;
     const v = parseFloat(($p("#pReadTot").value||"").replace(",", ".")), st = stats(shots);
+    if (chk) chk.screen = Number.isFinite(v) ? v : null;
     if (!Number.isFinite(v)){ el.className = "msg"; el.textContent = "Type the series total from the screen to check the reading."; return; }
     const dec = /[.,]/.test($p("#pReadTot").value), mine = st ? (dec ? Math.round(st.dec*10)/10 : st.total) : 0;
     if (Math.abs(mine - v) < 0.05){ el.className = "msg ok"; el.textContent = `✓ Matches the screen: ${mine}`; }
@@ -1536,6 +1601,13 @@ function openPlotter(sessionId, pos, ser){
       c.font = `600 ${Math.round(rad*1.5)}px IBM Plex Mono,monospace`; c.lineWidth = 3; c.strokeStyle = "#000"; c.fillStyle = "#ffd34d";
       c.strokeText(String(i+1), tx(q.px)+rad, ty(q.py)-rad); c.fillText(String(i+1), tx(q.px)+rad, ty(q.py)-rad); });
   };
+  const showSaved = () => {
+    const box = $p("#pReadBox"); if (!box || readInfo) return;
+    box.innerHTML = savedImg ? `<div class="readbox"><div class="row"><b>Screen photo for this series</b><span class="spacer"></span><button type="button" class="ghost" id="pSavedX">Hide</button></div>
+      <img src="${imgSrc(esc(savedImg))}" alt="Electronic target screen photo for this series" style="width:100%;border-radius:8px">
+      <div class="muted" style="font-size:13px">${ed ? "Read from screen, corrected by hand." : "Read from screen."}</div></div>` : "";
+    const hx = $p("#pSavedX"); if (hx) hx.onclick = () => { const im = box.querySelector("img"); const hid = im.style.display === "none"; im.style.display = hid ? "" : "none"; hx.textContent = hid ? "Hide" : "Show"; };
+  };
   $p("#pRead").onclick = () => $p("#pReadF").click();
   $p("#pReadF").onchange = async () => {
     const file = $p("#pReadF").files[0]; $p("#pReadF").value = ""; if (!file) return;
@@ -1547,31 +1619,33 @@ function openPlotter(sessionId, pos, ser){
       const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth*scale); c.height = Math.round(img.naturalHeight*scale);
       const cx2 = c.getContext("2d", {willReadFrequently:true}); cx2.drawImage(img, 0, 0, c.width, c.height);
       await new Promise(r => setTimeout(r, 30));
-      const r = readScreen(cx2.getImageData(0, 0, c.width, c.height), {black: T300.black, expected: spr});
+      const r = readScreen(cx2.getImageData(0, 0, c.width, c.height), {black: T300.black, expected: S < 0 ? 0 : spr});
       if (r.err){ box.innerHTML = `<div class="readbox"><div class="msg err">${r.err === "target" ? "Could not find the target on this photo." : "Could not find any shots on this photo."}</div>${readTips}</div>`; URL.revokeObjectURL(url); return; }
       r.scale = scale;
-      const got = r.shots.slice(0, spr).map(q => ({x: Math.round(q.x*10)/10, y: Math.round(q.y*10)/10}));
+      const got = r.shots.slice(0, cap()).map(q => ({x: Math.round(q.x*10)/10, y: Math.round(q.y*10)/10}));
       undo.push(JSON.stringify(shots)); shots = got; R = T300.zooms[0][0];
-      readInfo = {n: got.length, last: r.hasLast};
+      src = "screen"; ed = false; readBlob = await shrink(file, 1600);
+      readInfo = {n: got.length, last: r.hasLast}; const st0 = stats(got);
+      chk = {read: st0 ? st0.total : 0, readDec: st0 ? Math.round(st0.dec*10)/10 : 0, screen: null};
       box.innerHTML = `<div class="readbox">
         <div class="row" style="align-items:flex-start"><b>Read ${got.length} shot${got.length===1?"":"s"} from the screen</b><span class="spacer"></span><button type="button" class="ghost" id="pReadX">Hide photo</button></div>
         <canvas id="pReadCv" aria-label="Screen photo with the shots the app found"></canvas>
-        <div class="muted" style="font-size:13px">Compare the numbered shots on the photo with the target below. A wrong shot: tap it on the target to remove it, then tap where it should be. ${r.hasLast ? "The red shot on the screen is saved as the last shot." : "The last (red) shot was not found, so the shot order may differ."}</div>
+        <div class="muted" style="font-size:13px">Compare the numbered shots on the photo with the target below. A shot in the wrong place: drag it to where it should be. An extra shot: tap it to remove it. A missing shot: tap where it hit. ${r.hasLast ? "The red shot on the screen is saved as the last shot." : "The last (red) shot was not found, so the shot order may differ."} The photo is saved with this series.</div>
         <div class="field"><label for="pReadTot">Series total shown on the screen</label><input id="pReadTot" inputmode="decimal" placeholder="e.g. 144 or 151.6"></div>
         <div class="msg" id="pReadChk"></div></div>`;
       drawReadPhoto(img, r); URL.revokeObjectURL(url);
       $p("#pReadTot").oninput = readCheck;
       $p("#pReadX").onclick = () => { const cv = $p("#pReadCv"); const hid = cv.style.display === "none"; cv.style.display = hid ? "" : "none"; $p("#pReadX").textContent = hid ? "Hide photo" : "Show photo"; };
       draw();
-      if (got.length !== spr) $p("#pMsg").textContent = `Found ${got.length} of ${spr} shots. Add or remove shots to match the screen.`;
+      if (S >= 0 && got.length !== spr) $p("#pMsg").textContent = `Found ${got.length} of ${spr} shots. Add or remove shots to match the screen.`;
     } catch(e){ box.innerHTML = `<div class="readbox"><div class="msg err">Could not read this photo.</div>${readTips}</div>`; }
   };
   const readTips = `<ul class="muted" style="font-size:13px;margin:6px 0 0;padding-left:18px"><li>Hold the phone straight in front of the screen.</li><li>Avoid glare and reflections from lights or the sun.</li><li>Use the normal view, not Zoom, with the whole black and the rings in the photo.</li></ul>`;
-  p.querySelectorAll("#pPos button").forEach(b => b.onclick = () => { P = b.dataset.k; S = firstEmpty(P); shots = load(); undo = []; readInfo = null; $p("#pReadBox").innerHTML = ""; draw(); loadMeta(); });
-  $p("#pSer").onchange = () => { S = +$p("#pSer").value; shots = load(); undo = []; readInfo = null; $p("#pReadBox").innerHTML = ""; draw(); loadMeta(); };
+  p.querySelectorAll("#pPos button").forEach(b => b.onclick = () => { P = b.dataset.k; S = firstEmpty(P); shots = load(); undo = []; readInfo = null; $p("#pReadBox").innerHTML = ""; showSaved(); draw(); loadMeta(); });
+  $p("#pSer").onchange = () => { S = +$p("#pSer").value; shots = load(); undo = []; readInfo = null; $p("#pReadBox").innerHTML = ""; showSaved(); draw(); loadMeta(); };
   p.querySelectorAll("#pZoom button").forEach(b => b.onclick = () => { R = +b.dataset.r; draw(); });
   $p("#pUndo").onclick = () => { if (undo.length){ shots = JSON.parse(undo.pop()); draw(); } };
-  $p("#pClear").onclick = () => { undo.push(JSON.stringify(shots)); shots = []; draw(); };
+  $p("#pClear").onclick = () => { undo.push(JSON.stringify(shots)); shots = []; src = "hand"; ed = false; readBlob = null; readInfo = null; $p("#pReadBox").innerHTML = ""; draw(); };
   $p("#px").onclick = closeSheet;
   $p("#pSave").onclick = async () => {
     const cur = state.sessions.find(x => x.id === sessionId); if (!cur) return;
@@ -1580,20 +1654,42 @@ function openPlotter(sessionId, pos, ser){
     const oldX = old ? (stats(old.sh)?.x || 0) : 0;
     const plots = (cur.plots||[]).filter(x => !(x.p === P && x.s === S));
     const tv = parseFloat(($p("#pTime").value||"").replace(",", "."));
-    if (shots.length) plots.push({p:P, s:S, sh:shots.map(q => ({x:q.x, y:q.y})), w:$p("#pWind").value.trim().slice(0,120), t: Number.isFinite(tv) && tv > 0 ? tv : null, tu: evOf(cur) === "rapid" ? "s" : "min", at:Date.now()});
+    let img = null;
+    if (shots.length && src === "screen"){
+      if (readBlob && state.assets){ try { img = (await state.assets.upload(readBlob)).id; } catch(e){ img = null; } }
+      else img = old?.img || null;
+    }
+    if (old?.img && old.img !== img && state.assets){ try { await state.assets.delete(old.img); } catch(e){} }
+    if (shots.length) plots.push({p:P, s:S, sh:shots.map(q => ({x:q.x, y:q.y})), w:$p("#pWind").value.trim().slice(0,120), t: Number.isFinite(tv) && tv > 0 ? tv : null, tu: evOf(cur) === "rapid" ? "s" : "min", at:Date.now(),
+      src: old?.imported && src === "hand" && old?.src ? old.src : src, ed: src === "screen" ? ed : undefined, img: img || undefined, imported: old?.imported || undefined,
+      chk: src === "screen" && chk ? {read: chk.read, readDec: chk.readDec, screen: chk.screen, fin: st ? (chk.screen !== null && /\./.test(String(chk.screen)) ? Math.round(st.dec*10)/10 : st.total) : null} : (old?.imported ? old.chk : undefined)});
     const series = JSON.parse(JSON.stringify(cur.series || {}));
     for (const [kk] of POS){ series[kk] = (series[kk]||[]).slice(0,n); while (series[kk].length < n) series[kk].push(null); }
-    series[P][S] = st ? (isAR(cur) ? Math.round(st.dec*10)/10 : st.total) : null;
-    const x = {...(cur.x||{})}; x[P] = Math.max(0, (Number(x[P])||0) - oldX + (st?.x || 0));
-    const upd = {plots, series, x, updatedAt: Date.now()};
-    if (isGroup(cur) && st && st.n > 1) upd.group = {...(cur.group||{}), [P]: Math.round(gsz(st))/10};
+    const upd = {plots, updatedAt: Date.now()};
+    if (S >= 0){
+      series[P][S] = st ? (isAR(cur) ? Math.round(st.dec*10)/10 : st.total) : null;
+      const x = {...(cur.x||{})}; x[P] = Math.max(0, (Number(x[P])||0) - oldX + (st?.x || 0));
+      upd.series = series; upd.x = x;
+      if (isGroup(cur) && st && st.n > 1) upd.group = {...(cur.group||{}), [P]: Math.round(gsz(st))/10};
+    }
+    const PLs = posOf(cur).map(q => q[0]), pi = PLs.indexOf(P);
+    const next = S + 1 < n ? [P, S + 1] : (pi >= 0 && pi + 1 < PLs.length ? [PLs[pi+1], 0] : null);
+    const goNext = src === "screen" && shots.length && next;
     $p("#pSave").disabled = true;
     try {
-      await state.db.collection("sessions").doc(sessionId).update(upd); closeSheet();
-      toast(st ? `Saved · ${POS.find(q=>q[0]===P)[1]} series ${S+1} = ${st.total}${upd.group ? ` · group ${cm(gsz(st))} cm` : ""}` : "Plot removed", 3500);
+      await state.db.collection("sessions").doc(sessionId).update(upd);
+      const done = st ? `Saved · ${serName(P,S)}${S < 0 ? ` · ${st.n} shot${st.n>1?"s":""}` : ` = ${st.total}`}${upd.group ? ` · group ${cm(gsz(st))} cm` : ""}` : "Plot removed";
+      if (goNext){ openPlotter(sessionId, next[0], next[1], {saved: done}); return; }
+      closeSheet(); toast(done, 3500);
     } catch(e){ $p("#pMsg").textContent = "Couldn't save: " + (e.message || e.code || "try again"); $p("#pSave").disabled = false; }
   };
-  draw(); loadMeta();
+  draw(); loadMeta(); showSaved();
+  if (opt?.saved){
+    const nb = document.createElement("div"); nb.className = "nextbar";
+    nb.innerHTML = `<b>✓ ${esc(opt.saved)}</b><span>Next: ${esc(serName(P,S))}. Take the photo of the screen when the series is finished.</span>`;
+    $p("#pRead").closest(".readrow").before(nb); $p("#pRead").classList.add("primary");
+    nb.scrollIntoView({block:"center"});
+  }
 }
 
 
@@ -1694,7 +1790,7 @@ let patFilter = "all", patView = "dots";
 function shooterShots(ss){
   const out = [];
   ss.forEach(s => (s.photos||[]).forEach(p => anToMm(p.an).forEach(q => out.push({...q, pos:p.pos}))));
-  ss.forEach(s => (s.plots||[]).forEach(pl => (pl.sh||[]).forEach(q => out.push({x:q.x, y:q.y, pos:pl.p}))));
+  ss.forEach(s => (s.plots||[]).filter(pl => !(pl.s < 0)).forEach(pl => (pl.sh||[]).forEach(q => out.push({x:q.x, y:q.y, pos:pl.p}))));
   return out;
 }
 function patternCard(ss){
@@ -1871,8 +1967,8 @@ function b64url(str){ const bytes = new TextEncoder().encode(str); let bin = "";
 function sessionPayload(s, prec){
   const sh = shooterById(s.shooterId) || {};
   const r = v => Math.round(v*prec)/prec;
-  const a = (s.photos||[]).filter(p => p.an?.ppm && p.an.shots?.length).map(p => ({p: p.pos||"-", s: Number.isInteger(p.series) ? p.series : null, sh: anToMm(p.an).map(q => [r(q.x), r(q.y)])}))
-    .concat((s.plots||[]).filter(pl => pl.sh?.length).map(pl => ({p: pl.p, s: pl.s, sh: pl.sh.map(q => [r(q.x), r(q.y)])})));
+  const a = (s.photos||[]).filter(p => p.an?.ppm && p.an.shots?.length).map(p => ({p: p.pos||"-", s: Number.isInteger(p.series) ? p.series : null, src:"c", sh: anToMm(p.an).map(q => [r(q.x), r(q.y)])}))
+    .concat((s.plots||[]).filter(pl => pl.sh?.length).map(pl => ({p: pl.p, s: pl.s, src: pl.src === "screen" ? (pl.ed ? "se" : "s") : pl.src === "card" ? "c" : pl.imported && !pl.src ? undefined : "h", ck: pl.chk && pl.chk.screen !== null && pl.chk.screen !== undefined ? [pl.chk.read, pl.chk.screen, pl.chk.fin] : undefined, sh: pl.sh.map(q => [r(q.x), r(q.y)])})));
   return {v:2, dk:discKey(s), pp:perPosOf(s), dg:s.dgeom||null, dp:s.dpos||null, rv:s.review||null, mb:sh.mobile||"", sid:s.id, u:s.updatedAt||Date.now(), shId:sh.id, n:sh.name||"", i:sh.serviceNo||"", rf:sh.rifle||"",
     d:s.date, k:s.kind, ev:evOf(s), tl:s.timeLimit ?? null, f:s.format, spr:sprOf(s), g:s.group, cd:(shooterById(s.shooterId)||{}).coachCode||"", s:s.series, x:s.x, r:s.range, w:s.wind, l:s.light, t:s.temp, m:s.shooterRemarks, c:s.coachRemarks, a};
 }
@@ -1885,13 +1981,26 @@ async function submitToCoach(id){
   const sh = shooterById(s.shooterId);
   const url = SUBMIT_FORM + "?rc=" + encodeURIComponent(rc) + "&shooter=" + encodeURIComponent(sh?.name || "");
   const c = calc(s);
+  const scr = (s.plots||[]).filter(pl => pl.img);
   const p = sheet(`<div class="row"><h2>Submit to coach</h2><span class="spacer"></span><button class="ghost" id="sx">Close</button></div>
     <p style="margin:0">${esc(shooterLabel(sh))} · ${esc(fmtDate(s.date))} · <b class="num">${c.total}</b>/${c.max}</p>
     <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px">
-      <li>Tap <b>Open submit form</b>.</li><li>Add target photos if your coach asks.</li><li>Tap <b>Submit to coach</b> on the form.</li></ol>
+      <li>Tap <b>Open submit form</b>.</li><li>${scr.length ? `Add the screen photos under <b>Target photos</b> on the form, and any target card photos your coach asks for.` : "Add target photos if your coach asks."}</li><li>Tap <b>Submit to coach</b> on the form.</li></ol>
+    ${scr.length ? `<div class="readbox"><b>${scr.length} screen photo${scr.length>1?"s":""} in this session</b>
+      <div class="muted" style="font-size:13px">Save them to the phone first, so you can pick them on the form.</div>
+      <button type="button" id="sSave">${camIcon()} Save screen photos to phone</button></div>` : ""}
     <a class="btn primary" id="sGo" href="${esc(url)}" target="_blank" rel="noopener" style="justify-content:center;text-decoration:none;font-size:17px;min-height:52px">Open submit form</a>
     <p class="msg" style="margin:0">Your scores are already filled in on the form.</p>`);
   p.querySelector("#sx").onclick = closeSheet;
+  const sv = p.querySelector("#sSave");
+  if (sv) sv.onclick = async () => {
+    const files = [];
+    for (const pl of scr){ const u = imgSrc(pl.img); if (!u) continue; try { const b = await (await fetch(u)).blob();
+      files.push(new File([b], `${(s.date||"").replace(/-/g,"")}-${pl.p}-${pl.s < 0 ? "sighters" : "series" + (pl.s+1)}-screen.jpg`, {type: b.type || "image/jpeg"})); } catch(e){} }
+    if (!files.length) { toast("No screen photos found on this phone."); return; }
+    try { if (navigator.canShare && navigator.canShare({files})) { await navigator.share({files}); return; } } catch(e){ if (e && e.name === "AbortError") return; }
+    files.forEach(f => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); });
+  };
   p.querySelector("#sGo").addEventListener("click", async () => {
     try { await state.db.collection("sessions").doc(id).update({sentAt: Date.now()}); } catch(e){}
     setTimeout(closeSheet, 400);
@@ -2152,7 +2261,8 @@ function flowSeries(ctx){
       <input type="file" id="fsPhoto" accept="image/*" hidden><input type="file" id="fsPdf" accept="application/pdf,.pdf" hidden>
       ${phs.length || pl ? `<div class="thumbs" style="grid-template-columns:repeat(auto-fill,minmax(72px,1fr))">${phs.map(({ph,i}) => { const st = ph.an?.ppm && ph.an.shots?.length ? stats(anToMm(ph.an)) : null;
           return `<button type="button" class="thumb" data-an="${i}" aria-label="Check this photo"><img src="${imgSrc(esc(ph.id))}" alt="Target card"><span class="badge">${st ? st.total : "Score"}</span></button>`; }).join("")}
-        ${pl ? `<button type="button" class="thumb" id="fsPlotted" aria-label="Edit plotted shots" style="display:grid;place-items:center;font-size:12px">${targetIcon()}<span class="badge">${(stats(pl.sh)||{total:0}).total}</span></button>` : ""}</div>` : ""}
+        ${pl ? (pl.img ? `<button type="button" class="thumb" id="fsPlotted" aria-label="Edit shots read from the screen photo"><img src="${imgSrc(esc(pl.img))}" alt="Screen photo"><span class="badge">${(stats(pl.sh)||{total:0}).total}</span></button>`
+          : `<button type="button" class="thumb" id="fsPlotted" aria-label="Edit plotted shots" style="display:grid;place-items:center;font-size:12px">${targetIcon()}<span class="badge">${(stats(pl.sh)||{total:0}).total}</span></button>`) : ""}</div>` : ""}
       ${filesBlock(s, true)}
       <div class="msg ${note && note.bad ? "bad" : "ok"}" aria-live="polite">${esc(note ? note.t : "")}</div>
       <div class="keypad">${[1,2,3,4,5,6,7,8,9].map(d => `<button type="button" data-key="${d}">${d}</button>`).join("")}
@@ -2372,18 +2482,28 @@ async function importPayload(p, meta){
   const used = {};
   const plots = (p.a || []).filter(g => g && Array.isArray(g.sh) && g.sh.length).map(g => {
     const P = ["K","P","S"].includes(g.p) ? g.p : "P"; used[P] = used[P] || new Set();
-    let s = Number.isInteger(g.s) ? g.s : 0; while (used[P].has(s)) s++; used[P].add(s);
-    return {p:P, s, sh: g.sh.map(([x,y]) => ({x:Number(x), y:Number(y)})), imported:true};
+    let s = Number.isInteger(g.s) ? g.s : 0; if (s < 0) s = -1; else { while (used[P].has(s)) s++; } used[P].add(s);
+    const src = g.src === "s" || g.src === "se" ? "screen" : g.src === "c" ? "card" : g.src === "h" ? "hand" : undefined;
+    const chk = Array.isArray(g.ck) ? {read: Number(g.ck[0]), screen: Number(g.ck[1]), fin: g.ck[2] ?? null} : undefined;
+    return {p:P, s, sh: g.sh.map(([x,y]) => ({x:Number(x), y:Number(y)})), imported:true, src, ed: g.src === "se" || undefined, chk};
   });
   const doc = {shooterId: sh.id, date: p.d || today(), kind: p.k || "Practice", disc: DISC[p.dk] ? p.dk : "300-3p",
     perPos: Number(p.pp) || null, dgeom: p.dg || null, dpos: p.dp || null, event: p.ev || "slow", timeLimit: p.tl ?? null,
     format: p.f || null, spr: Number(p.spr) || 10, group: p.g || {K:null,P:null,S:null}, series: p.s || {K:[],P:[],S:[]}, x: p.x || {K:null,P:null,S:null},
     range: p.r || "", wind: p.w || "", light: p.l || "", temp: p.t || "", shooterRemarks: p.m || "", coachRemarks: old?.coachRemarks || p.c || "",
-    review: p.rv || null, photos: [], plots, files: [],
+    review: p.rv || null, photos: [], plots, files: [], links: (meta?.links && meta.links.length) ? meta.links : (old?.links || []),
     source: {kind:"shooter", submittedAt: meta?.submittedAt || null, verified},
     createdAt: old?.createdAt || Date.now(), updatedAt: p.u || Date.now(), syncedAt: Date.now()};
   await state.db.collection("sessions").doc(sid).set(doc);
   return old ? "updated" : "added";
+}
+function fileLinks(sub){   // photos the shooter attached on the submit form (Tally file upload answers)
+  const out = [], seen = new Set();
+  const walk = v => { if (!v || typeof v !== "object") return; if (Array.isArray(v)) return v.forEach(walk);
+    if (typeof v.url === "string" && /^https:\/\//.test(v.url) && (v.mimeType || v.name)) { if (!seen.has(v.url)) { seen.add(v.url); out.push({url: v.url, name: String(v.name || "photo").slice(0,80)}); } return; }
+    Object.values(v).forEach(walk); };
+  walk(sub.responses || sub.fields || []);
+  return out.slice(0, 20);
 }
 async function syncFromTally(manual){
   const key = lsGet(SYNC_KEY);
@@ -2403,7 +2523,7 @@ async function syncFromTally(manual){
       for (const sub of subs) {
         const rc = findRc(sub);
         if (!rc) { tally.skip++; continue; }
-        try { const res = await importPayload(decodeRc(rc), {submittedAt: sub.submittedAt || sub.createdAt}); tally[res] = (tally[res]||0) + 1; } catch(e){ tally.skip++; }
+        try { const res = await importPayload(decodeRc(rc), {submittedAt: sub.submittedAt || sub.createdAt, links: fileLinks(sub)}); tally[res] = (tally[res]||0) + 1; } catch(e){ tally.skip++; }
       }
       more = !!body.hasMore && subs.length > 0; page++;
     }
