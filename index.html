@@ -123,6 +123,15 @@ table.series tr.grand td{font-weight:700;background:var(--soft)}
 .plotfoot{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom,0px));z-index:3;margin:0 -16px calc(-20px - env(safe-area-inset-bottom,0px));padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -6px 16px rgba(15,23,42,.08);display:flex;flex-direction:column;gap:6px}
 .plotfoot .row{flex-wrap:nowrap;gap:8px}.plotfoot .msg:empty{display:none}.plotfoot #pCount{white-space:nowrap}.plotfoot #pSave{white-space:nowrap}
 @supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px}}
+.tstripw{display:flex;flex-direction:column;gap:6px;min-width:0}
+.tstrip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding:2px 2px 8px;-webkit-overflow-scrolling:touch}
+.tcard{flex:0 0 128px;scroll-snap-align:start;display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;text-align:left;cursor:pointer;font:inherit}
+.tcard svg{width:100%;height:auto;display:block;border-radius:6px}
+.tcard svg text{display:none}
+.tc-l{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px}.tc-l svg{width:13px;height:13px}.tc-l .pos{font-size:11px}
+.tc-s{font-family:var(--mono);font-size:12.5px;color:var(--muted)}.tc-s b{color:var(--ink);font-size:14px}
+@media (min-width:700px){.tcard{flex-basis:140px}}
+.linkrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.linkrow select{width:auto;min-height:34px;padding:4px 8px}
 .nextbar{display:flex;flex-direction:column;gap:3px;background:#ecfdf5;border:1px solid #86efac;border-radius:10px;padding:10px 12px;font-size:14px;color:#14532d}
 .srctag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);white-space:normal;line-height:1.3}
 .srctag svg{width:13px;height:13px}.srctag.screen{color:#0e7490;border-color:#67e8f9;background:#ecfeff}.srctag.card{color:#7c3aed;border-color:#c4b5fd;background:#f5f3ff}
@@ -587,6 +596,7 @@ function renderShooter(id){
   v.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => openSessionForm(state.sessions.find(s=>s.id===b.dataset.edit)));
   v.querySelectorAll("[data-del]").forEach(b => b.onclick = () => askDeleteSession(b));
   v.querySelectorAll("[data-plot]").forEach(b => b.onclick = () => openPlotter(b.dataset.plot, b.dataset.pp, b.dataset.ps !== undefined ? +b.dataset.ps : undefined));
+  v.querySelectorAll("[data-mv]").forEach(sel => sel.onchange = () => { const [P, S] = sel.value.split(":"); moveAuto(sel.dataset.mv, sel.dataset.key, P, +S); });
   v.querySelectorAll("[data-send]").forEach(b => b.onclick = () => submitToCoach(b.dataset.send));
   v.querySelectorAll("[data-an]").forEach(b => b.onclick = (e) => { e.preventDefault(); openAnalyser(b.dataset.an, +b.dataset.i); });
   v.querySelectorAll("#patSeg button").forEach(b => b.onclick = () => { patFilter = b.dataset.p; renderShooter(id); });
@@ -625,9 +635,20 @@ function sessionBlock(s, idx){
       <div class="grid-scroll"><table class="series"><thead><tr><th></th>${head}<th>TOTAL</th><th>X</th></tr></thead>
         <tbody>${rows}<tr class="grand"><td colspan="${n+1}" style="text-align:right">GRAND TOTAL</td><td>${fmtNum(c.total)}</td><td>${c.x}</td></tr></tbody></table></div>
       ${cond ? `<div class="muted" style="font-size:13px">${esc(cond)}</div>` : ""}
+      ${cardStrip(s)}
       ${plotsBlock(s)}
       ${photos ? `<div class="thumbs">${photos}</div>` : ""}
-      ${s.links?.length ? `<div style="font-size:14px"><span class="label">Photos sent with the submit form</span><br>${s.links.map((l,k) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name || "photo " + (k+1))}</a>`).join("<br>")}</div>` : ""}
+      ${s.bad?.length ? `<div class="msg err" style="font-size:13px">Not counted: ${s.bad.map(b => `${esc(POS.find(q=>q[0]===b.p)?.[1] || b.p)} series ${b.s+1} = ${esc(b.v)} is not a possible score`).join(" · ")}</div>` : ""}
+      ${s.links?.length ? `<div style="font-size:14px;display:flex;flex-direction:column;gap:6px"><span class="label">Photos sent with the submit form</span>${s.links.map((l,k) => { const key = l.key || l.url, r = (s.linkRes||{})[key] || "";
+        const m = /^([KPS]):(\d+)$/.exec(r);
+        const opts = m ? posOf(s).flatMap(([P, nm]) => Array.from({length: seriesN(s)}, (_,i) => { const mine = P === m[1] && i === +m[2]; const v = s.series?.[P]?.[i];
+          const free = mine || (!(s.plots||[]).some(pl => pl.p === P && pl.s === i && !pl.doubt) && (v === null || v === undefined || v === ""));
+          return free ? `<option value="${P}:${i}"${mine ? " selected" : ""}>${esc(nm)} series ${i+1}</option>` : ""; })).join("") : "";
+        return `<div class="linkrow"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name || "photo " + (k+1))}</a>
+          ${m ? `<span class="srctag screen">${camIcon()}Read as</span><select data-mv="${esc(s.id)}" data-key="${esc(key)}" aria-label="Series this photo belongs to">${opts}</select>`
+            : r.startsWith("same:") ? `<span class="muted" style="font-size:12px">same as ${esc(POS.find(q=>q[0]===r.split(":")[1])?.[1] || "")} series ${+r.split(":")[2]+1}, already in the session</span>`
+            : r === "x" ? `<span class="muted" style="font-size:12px">not an electronic target screen</span>` : r === "full" ? `<span class="muted" style="font-size:12px">read, but every series already has a score</span>`
+            : r === "net" ? `<span class="muted" style="font-size:12px">could not open the photo</span>` : `<span class="muted" style="font-size:12px">waiting to be read</span>`}</div>`; }).join("")}</div>` : ""}
       ${grp ? `<div><span class="label">Group size</span><div style="margin-top:4px">${grp}</div></div>` : ""}
       ${s.coachRemarks ? `<div class="remark"><div class="label">Coach remarks</div>${esc(s.coachRemarks)}</div>` : ""}
       ${s.review && (s.review.well || s.review.work || s.review.action) ? `<div class="remark" style="border-color:var(--p)"><div class="label">Review</div>${s.review.well ? `<div><b>Went well:</b> ${esc(s.review.well)}</div>` : ""}${s.review.work ? `<div><b>Needs work:</b> ${esc(s.review.work)}</div>` : ""}${s.review.action ? `<div><b>Next action:</b> ${esc(s.review.action)}</div>` : ""}</div>` : ""}
@@ -1411,6 +1432,7 @@ async function autoScoreBlob(blob){
 /* ---- plot shots on a drawn ISSF 300m target ---- */
 const plotShots = s => (s.plots||[]).map(pl => ({...pl, st: stats((pl.sh||[]).map(q => ({x:q.x, y:q.y})))}));
 const srcLabel = pl => { const k = pl.src || (pl.imported ? "" : "hand");
+  if (pl.doubt) return "Card photo: too many shots, not used";
   const ck = pl.chk && pl.chk.screen !== null && pl.chk.screen !== undefined ? (pl.chk.fin !== null && Math.abs(Number(pl.chk.fin) - Number(pl.chk.screen)) < 0.05 ? " ✓" : ` · screen ${pl.chk.screen}`) : "";
   return k === "screen" ? (pl.ed ? "Read from screen, corrected" : "Read from screen") + ck : k === "card" ? "Photo of card" : k === "hand" ? "Plotted by hand" : ""; };
 const srcChip = pl => { const t = srcLabel(pl); return t ? `<span class="srctag ${esc(pl.src || "hand")}">${pl.img ? camIcon() : ""}${esc(t)}</span>` : ""; };
@@ -1430,6 +1452,20 @@ function screenCard(ss){   // how well screen photos were read: first reading vs
     ${last.length ? `<div style="font-size:13px;display:flex;flex-direction:column;gap:2px">${last.map(({s,pl}) => { const c = pl.chk, ok = Math.abs(Number(c.fin) - Number(c.screen)) < 0.05;
       return `<div>${esc(fmtDate(s.date))} · <span class="pos ${esc(pl.p)}" style="font-size:11px">${esc(pl.p)}</span> ${pl.s < 0 ? "Sighters" : "S" + (pl.s+1)} · read <b>${c.read}</b> · screen <b>${c.screen}</b>${c.fin !== null && c.fin !== undefined && Number(c.fin) !== Number(c.read) ? ` · saved <b>${c.fin}</b>` : ""} ${ok ? `<span style="color:var(--good)">✓</span>` : `<span style="color:var(--crit)">✗</span>`}</div>`; }).join("")}</div>` : `<div class="muted" style="font-size:13px">No screen totals typed yet.</div>`}
   </div>`;
+}
+function cardStrip(s){   // every plotted series of the session as a target card, side by side
+  const list = plotShots(s).filter(pl => (pl.sh||[]).length && !pl.doubt);
+  if (!list.length) return "";
+  useGeom(s); const order = posOf(s).map(q => q[0]);
+  list.sort((a,b) => (order.indexOf(a.p) - order.indexOf(b.p)) || (a.s - b.s));
+  const cards = list.map(pl => {
+    const far = Math.max(...pl.sh.map(q => Math.hypot(q.x, q.y)));
+    const Rz = Math.min(T300.zooms[0][0], Math.max(T300.black * 1.08, far * 1.15));
+    return `<button class="tcard" data-plot="${esc(s.id)}" data-pp="${esc(pl.p)}" data-ps="${pl.s}" aria-label="${esc(POS.find(q=>q[0]===pl.p)?.[1] || pl.p)} ${pl.s < 0 ? "sighters" : "series " + (pl.s+1)}">
+      ${targetSvg(Rz, pl.sh.map(q => ({x:q.x, y:q.y})))}
+      <span class="tc-l"><span class="pos ${esc(pl.p)}">${esc(pl.p)}</span>${pl.s < 0 ? "Sighters" : "S" + (pl.s+1)}${pl.src === "screen" ? camIcon() : ""}</span>
+      <span class="tc-s">${pl.s < 0 ? `<b>${pl.sh.length}</b> shots` : `<b>${pl.st ? (isAR(s) ? pl.st.dec.toFixed(1) : pl.st.total) : 0}</b>/${pl.sh.length*10}`}${pl.st && pl.st.n > 1 ? `<br>group ${cm(gsz(pl.st))} cm` : ""}</span></button>`; }).join("");
+  return `<div class="tstripw"><div class="label">Cards · ${list.length} · swipe to see all</div><div class="tstrip">${cards}</div></div>`;
 }
 function plotsBlock(s){
   const list = plotShots(s);
@@ -1726,7 +1762,7 @@ function goalsCard(sh, ss){
     ${gg ? `<div class="goalrow"><span>Best group <span class="muted">(last 10 sessions) · goal ${gg.toFixed(1)} cm</span></span>${bar(bg, gg, true)}</div>` : ""}</div>`;
 }
 function shotOrderCard(ss){
-  const seqs = []; ss.forEach(s => { useGeom(s); (s.plots||[]).forEach(pl => { if ((pl.sh||[]).length >= 3 && !(pl.s < 0) && pl.src !== "screen") seqs.push(pl.sh.map(q => shotScore(Math.hypot(q.x,q.y)).dec)); }); });
+  const seqs = []; ss.forEach(s => { useGeom(s); (s.plots||[]).forEach(pl => { if ((pl.sh||[]).length >= 3 && !(pl.s < 0) && pl.src !== "screen" && !pl.doubt) seqs.push(pl.sh.map(q => shotScore(Math.hypot(q.x,q.y)).dec)); }); });
   if (!seqs.length) return "";
   const L = Math.max(...seqs.map(q => q.length)), rows = [];
   for (let i=0;i<L;i++){ const v = seqs.map(q => q[i]).filter(x => x !== undefined); if (v.length) rows.push([i+1, v.reduce((a,b)=>a+b,0)/v.length, v.length]); }
@@ -1806,7 +1842,7 @@ let patFilter = "all", patView = "dots";
 function shooterShots(ss){
   const out = [];
   ss.forEach(s => (s.photos||[]).forEach(p => anToMm(p.an).forEach(q => out.push({...q, pos:p.pos}))));
-  ss.forEach(s => (s.plots||[]).filter(pl => !(pl.s < 0)).forEach(pl => (pl.sh||[]).forEach(q => out.push({x:q.x, y:q.y, pos:pl.p}))));
+  ss.forEach(s => (s.plots||[]).filter(pl => !(pl.s < 0) && !pl.doubt).forEach(pl => (pl.sh||[]).forEach(q => out.push({x:q.x, y:q.y, pos:pl.p}))));
   return out;
 }
 function patternCard(ss){
@@ -2339,7 +2375,7 @@ function flowGroups(ctx){
   const $p = q => p.querySelector(q);
   const groups = ss => {
     const out = [];
-    (ss.plots||[]).filter(pl => pl.p === P && pl.sh?.length && !(pl.s < 0)).forEach(pl => out.push({s: pl.s, pts: pl.sh.map(q => ({x:q.x, y:q.y})), plot:true}));
+    (ss.plots||[]).filter(pl => pl.p === P && pl.sh?.length && !(pl.s < 0) && !pl.doubt).forEach(pl => out.push({s: pl.s, pts: pl.sh.map(q => ({x:q.x, y:q.y})), plot:true}));
     (ss.photos||[]).forEach((ph,i) => { if (ph.pos === P && ph.an?.ppm && ph.an.shots?.length) out.push({s: ph.series ?? null, pts: anToMm(ph.an), photo:i}); });
     return out.map(g => ({...g, st: stats(g.pts)})).filter(g => g.st).sort((a,b) => (a.s ?? 99) - (b.s ?? 99));
   };
@@ -2492,18 +2528,25 @@ async function importPayload(p, meta){
   }
   const sid = "sync-" + String(p.sid).replace(/[^a-z0-9]/gi,"").slice(0,32);
   const old = state.sessions.find(x => x.id === sid);
-  if (old && (old.updatedAt || 0) >= (p.u || 0)) return "same";
+  if (old && (old.updatedAt || 0) >= (p.u || 0)) {
+    if (meta?.links?.length && !(old.links||[]).length) { await state.db.collection("sessions").doc(sid).update({links: meta.links}); return "updated"; }
+    return "same";
+  }
+  const sprP = Number(p.spr) || 10, maxV = sprP * (DISC[p.dk]?.geom === "10" ? 10.9 : 10.9), bad = [];
+  const series = p.s || {K:[],P:[],S:[]};
+  for (const k of Object.keys(series)) if (Array.isArray(series[k])) series[k] = series[k].map((v,i) => { const n = Number(v); if (v !== null && v !== "" && Number.isFinite(n) && (n > maxV || n < 0)) { bad.push({p:k, s:i, v:n}); return null; } return v; });
   const used = {};
   const plots = (p.a || []).filter(g => g && Array.isArray(g.sh) && g.sh.length).map(g => {
     const P = ["K","P","S"].includes(g.p) ? g.p : "P"; used[P] = used[P] || new Set();
     let s = Number.isInteger(g.s) ? g.s : 0; if (s < 0) s = -1; else { while (used[P].has(s)) s++; } used[P].add(s);
     const src = g.src === "s" || g.src === "se" ? "screen" : g.src === "c" ? "card" : g.src === "h" ? "hand" : undefined;
     const chk = Array.isArray(g.ck) ? {read: Number(g.ck[0]), screen: Number(g.ck[1]), fin: g.ck[2] ?? null} : undefined;
-    return {p:P, s, sh: g.sh.map(([x,y]) => ({x:Number(x), y:Number(y)})), imported:true, src, ed: g.src === "se" || undefined, chk};
+    const doubt = src === "card" && g.sh.length > sprP ? true : undefined;
+    return {p:P, s, sh: g.sh.map(([x,y]) => ({x:Number(x), y:Number(y)})), imported:true, src, ed: g.src === "se" || undefined, chk, doubt};
   });
   const doc = {shooterId: sh.id, date: p.d || today(), kind: p.k || "Practice", disc: DISC[p.dk] ? p.dk : "300-3p",
     perPos: Number(p.pp) || null, dgeom: p.dg || null, dpos: p.dp || null, event: p.ev || "slow", timeLimit: p.tl ?? null,
-    format: p.f || null, spr: Number(p.spr) || 10, group: p.g || {K:null,P:null,S:null}, series: p.s || {K:[],P:[],S:[]}, x: p.x || {K:null,P:null,S:null},
+    format: p.f || null, spr: Number(p.spr) || 10, group: p.g || {K:null,P:null,S:null}, series, bad: bad.length ? bad : undefined, x: p.x || {K:null,P:null,S:null},
     range: p.r || "", wind: p.w || "", light: p.l || "", temp: p.t || "", shooterRemarks: p.m || "", coachRemarks: old?.coachRemarks || p.c || "",
     review: p.rv || null, photos: [], plots, files: [], links: (meta?.links && meta.links.length) ? meta.links : (old?.links || []),
     source: {kind:"shooter", submittedAt: meta?.submittedAt || null, verified},
@@ -2511,10 +2554,92 @@ async function importPayload(p, meta){
   await state.db.collection("sessions").doc(sid).set(doc);
   return old ? "updated" : "added";
 }
+/* coach: read the electronic target screen photos a shooter attached on the submit form, into empty series */
+const autoBusy = new Set();
+async function readBlobScreen(blob, s){
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; });
+    const scale = Math.min(1, 1280/Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth*scale); c.height = Math.round(img.naturalHeight*scale);
+    const cx = c.getContext("2d", {willReadFrequently:true}); cx.drawImage(img, 0, 0, c.width, c.height);
+    useGeom(s); const data = cx.getImageData(0, 0, c.width, c.height);
+    const r0 = readScreen(data, {black: T300.black, expected: 0}); if (r0.err) return r0;
+    const n0 = r0.shots.length, cand = [...new Set([sprOf(s), 10, 20])].sort((a,b) => Math.abs(a-n0) - Math.abs(b-n0) || b - a);
+    const exp = cand[0], r = readScreen(data, {black: T300.black, expected: exp}); r.exp = exp; return r;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function autoReadLinks(sid){
+  const s0 = state.sessions.find(x => x.id === sid);
+  if (MODE !== "coach" || !s0 || !(s0.links||[]).length || autoBusy.has(sid)) return 0;
+  const res = {...(s0.linkRes || {})}; const todo = s0.links.filter(l => !res[l.key || l.url]); if (!todo.length) return 0;
+  autoBusy.add(sid); let n = 0;
+  const s = JSON.parse(JSON.stringify(s0)); s.plots = s.plots || []; s.series = s.series || {}; s.x = {...(s.x||{})};
+  try {
+    useGeom(s); const spr = sprOf(s), N = seriesN(s), PL = posOf(s).map(q => q[0]);
+    for (const l of todo){
+      const key = l.key || l.url; res[key] = "x";
+      try {
+        const r0 = await fetch(l.url); if (!r0.ok) { res[key] = "net"; continue; }
+        const blob = await r0.blob(); const r = await readBlobScreen(blob, s);
+        if (r.err || r.shots.length < 5) continue;
+        const got0 = r.shots.slice(0, r.exp || spr).map(q => ({x: Math.round(q.x*10)/10, y: Math.round(q.y*10)/10})), st0 = stats(got0);
+        const same = s.plots.find(pl => pl.src === "screen" && !pl.doubt && (pl.sh||[]).length === got0.length && st0 && Math.abs((stats(pl.sh)?.total ?? -99) - st0.total) <= 1);
+        if (same) { res[key] = "same:" + same.p + ":" + same.s; continue; }
+        // a screen with more shots than the session's series (e.g. 20 shots, 10-shot series) fills a whole position
+        const cover = new Set(s.cover || []), k = Math.max(1, Math.ceil(got0.length / spr));
+        const free = (P, i) => { const v = s.series?.[P]?.[i]; return !cover.has(P + ":" + i) && !s.plots.some(pl => pl.p === P && pl.s === i && !pl.doubt) && (v === null || v === undefined || v === ""); };
+        let slot = null;
+        if (k > 1) for (const P of PL){ if (Array.from({length: N}, (_,i) => free(P, i)).every(Boolean)) { slot = [P, 0]; break; } }
+        if (!slot) for (const P of PL){ for (let i = 0; i < N && !slot; i++) if (free(P, i)) slot = [P, i]; if (slot) break; }
+        if (!slot) { res[key] = "full"; continue; }
+        const got = got0, st = st0;
+        let img = null; try { img = (await state.assets.upload(await shrink(blob, 1600))).id; } catch(e){}
+        s.plots = s.plots.filter(pl => !(pl.p === slot[0] && pl.s === slot[1]));
+        s.plots.push({p: slot[0], s: slot[1], sh: got, src: "screen", auto: true, link: key, img: img || undefined, at: Date.now()});
+        const arr = (s.series[slot[0]] || []).slice(); while (arr.length < N) arr.push(null);
+        arr[slot[1]] = st ? (isAR(s) ? Math.round(st.dec*10)/10 : st.total) : null; s.series[slot[0]] = arr;
+        s.x[slot[0]] = (Number(s.x[slot[0]]) || 0) + (st?.x || 0);
+        for (let j = 1; j < k && slot[1] + j < N; j++) cover.add(slot[0] + ":" + (slot[1] + j)); s.cover = [...cover];
+        res[key] = slot[0] + ":" + slot[1]; n++;
+      } catch(e){ res[key] = "net"; }
+    }
+    await state.db.collection("sessions").doc(sid).update({plots: s.plots, series: s.series, x: s.x, linkRes: res, cover: s.cover || []});
+  } finally { autoBusy.delete(sid); }
+  return n;
+}
+let autoAllBusy = false;
+async function autoReadAll(){
+  if (MODE !== "coach" || autoAllBusy || !navigator.onLine) return;
+  const ids = state.sessions.filter(s => (s.links||[]).some(l => !(s.linkRes||{})[l.key || l.url])).map(s => s.id);
+  if (!ids.length) return;
+  autoAllBusy = true; let n = 0;
+  try { toast(`Reading screen photos from ${ids.length} session${ids.length>1?"s":""}…`, 2500);
+    for (const id of ids) n += await autoReadLinks(id);
+    if (n) toast(`Read ${n} screen photo${n>1?"s":""} into the sessions`, 3500);
+  } finally { autoAllBusy = false; if (state.ready) route(); }
+}
+async function moveAuto(sid, key, P, S){
+  const s0 = state.sessions.find(x => x.id === sid); if (!s0) return;
+  const s = JSON.parse(JSON.stringify(s0)), pl = (s.plots||[]).find(q => q.auto && q.link === key); if (!pl) return;
+  useGeom(s); const N = seriesN(s), st = stats(pl.sh), val = st ? (isAR(s) ? Math.round(st.dec*10)/10 : st.total) : null;
+  const a0 = (s.series[pl.p] || []).slice(); a0[pl.s] = null; s.series[pl.p] = a0;
+  s.x[pl.p] = Math.max(0, (Number(s.x?.[pl.p]) || 0) - (st?.x || 0));
+  s.plots = s.plots.filter(q => q === pl || !(q.p === P && q.s === S));
+  const oldP = pl.p; pl.p = P; pl.s = S;
+  const a1 = (s.series[P] || []).slice(); while (a1.length < N) a1.push(null); a1[S] = val; s.series[P] = a1;
+  s.x = {...(s.x||{})}; s.x[P] = (Number(s.x[P]) || 0) + (st?.x || 0);
+  s.linkRes = {...(s.linkRes||{}), [key]: P + ":" + S};
+  const k = Math.max(1, Math.ceil(pl.sh.length / sprOf(s)));
+  s.cover = (s.cover || []).filter(c => !c.startsWith(oldP + ":") && !c.startsWith(P + ":"));
+  for (let j = 1; j < k && S + j < N; j++) s.cover.push(P + ":" + (S + j));
+  await state.db.collection("sessions").doc(sid).update({plots: s.plots, series: s.series, x: s.x, linkRes: s.linkRes, cover: s.cover});
+  toast(`Moved to ${POS.find(q=>q[0]===P)[1]} series ${S+1}`); route();
+}
 function fileLinks(sub){   // photos the shooter attached on the submit form (Tally file upload answers)
   const out = [], seen = new Set();
   const walk = v => { if (!v || typeof v !== "object") return; if (Array.isArray(v)) return v.forEach(walk);
-    if (typeof v.url === "string" && /^https:\/\//.test(v.url) && (v.mimeType || v.name)) { if (!seen.has(v.url)) { seen.add(v.url); out.push({url: v.url, name: String(v.name || "photo").slice(0,80)}); } return; }
+    if (typeof v.url === "string" && /^https:\/\//.test(v.url) && (v.mimeType || v.name)) { const k2 = (v.name || "") + "|" + (v.size || ""); if (!seen.has(v.url) && !(v.size && seen.has(k2))) { seen.add(v.url); seen.add(k2); out.push({url: v.url, name: String(v.name || "photo").slice(0,80), size: Number(v.size) || null, key: String(v.id || v.url).slice(0,200)}); } return; }
     Object.values(v).forEach(walk); };
   walk(sub.responses || sub.fields || []);
   return out.slice(0, 20);
@@ -2546,6 +2671,7 @@ async function syncFromTally(manual){
     if (manual || got) toast(got ? `Synced: ${tally.added} new, ${tally.updated} updated session${got>1?"s":""}` : "Up to date. No new sessions.", 3500);
   } catch(e){ toast("Sync failed: " + (e.message || e), 5000); }
   finally { syncing = false; const i2 = $("#syncInfo"); if (i2) i2.textContent = syncInfo(); }
+  autoReadAll();
 }
 function openSyncSettings(){
   const has = !!lsGet(SYNC_KEY);
@@ -2721,7 +2847,7 @@ route();
   state.db.collection("shooters").onSnapshot(sn => { state.shooters = sn.docs.map(d => ({id:d.id, ...d.data()})); if (state.ready && !$("#sheetRoot").innerHTML) route(); });
   state.db.collection("sessions").onSnapshot(sn => { state.sessions = sn.docs.map(d => ({id:d.id, ...d.data()})); if (state.ready && !$("#sheetRoot").innerHTML) route(); });
   state.ready = true; route(); checkFbHash();
-  if (MODE === "coach") { window.addEventListener("online", () => syncFromTally(false)); setTimeout(() => syncFromTally(false), 1500); }
+  if (MODE === "coach") { window.addEventListener("online", () => syncFromTally(false)); setTimeout(() => syncFromTally(false), 1500); setTimeout(() => autoReadAll(), 4000); }
 })();
 if (MODE === "coach") { $("#modeBanner").textContent = "COACH VERSION · works offline · records stay on this phone"; $("#apprLink").hidden = false; }
 </script>
