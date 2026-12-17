@@ -642,7 +642,8 @@ function sessionBlock(s, idx){
       ${s.links?.length ? `<div style="font-size:14px;display:flex;flex-direction:column;gap:6px"><span class="label">Photos sent with the submit form</span>${s.links.map((l,k) => { const key = l.key || l.url, r = (s.linkRes||{})[key] || "";
         const m = /^([KPS]):(\d+)$/.exec(r);
         const opts = m ? posOf(s).flatMap(([P, nm]) => Array.from({length: seriesN(s)}, (_,i) => { const mine = P === m[1] && i === +m[2]; const v = s.series?.[P]?.[i];
-          const free = mine || (!(s.plots||[]).some(pl => pl.p === P && pl.s === i && !pl.doubt) && (v === null || v === undefined || v === ""));
+          const tp = (s.plots||[]).some(pl => pl.auto && pl.link === key && pl.typed), filled = !(v === null || v === undefined || v === "");
+          const free = mine || (!(s.plots||[]).some(pl => pl.p === P && pl.s === i && !pl.doubt) && (tp ? filled : !filled));
           return free ? `<option value="${P}:${i}"${mine ? " selected" : ""}>${esc(nm)} series ${i+1}</option>` : ""; })).join("") : "";
         return `<div class="linkrow"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name || "photo " + (k+1))}</a>
           ${m ? `<span class="srctag screen">${camIcon()}Read as</span><select data-mv="${esc(s.id)}" data-key="${esc(key)}" aria-label="Series this photo belongs to">${opts}</select>`
@@ -2572,7 +2573,7 @@ async function readBlobScreen(blob, s){
 async function autoReadLinks(sid){
   const s0 = state.sessions.find(x => x.id === sid);
   if (MODE !== "coach" || !s0 || !(s0.links||[]).length || autoBusy.has(sid)) return 0;
-  const res = {...(s0.linkRes || {})}; const todo = s0.links.filter(l => !res[l.key || l.url]); if (!todo.length) return 0;
+  const res = {...(s0.linkRes || {})}; const todo = s0.links.filter(l => { const r = res[l.key || l.url]; return !r || r === "full"; }); if (!todo.length) return 0;
   autoBusy.add(sid); let n = 0;
   const s = JSON.parse(JSON.stringify(s0)); s.plots = s.plots || []; s.series = s.series || {}; s.x = {...(s.x||{})};
   try {
@@ -2592,14 +2593,25 @@ async function autoReadLinks(sid){
         let slot = null;
         if (k > 1) for (const P of PL){ if (Array.from({length: N}, (_,i) => free(P, i)).every(Boolean)) { slot = [P, 0]; break; } }
         if (!slot) for (const P of PL){ for (let i = 0; i < N && !slot; i++) if (free(P, i)) slot = [P, i]; if (slot) break; }
+        let typed = false;
+        if (!slot && st0) {   // every series already typed by the shooter: put the target on the typed series whose score is closest, keep the typed score
+          const has = v => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
+          const open = (P, i) => !cover.has(P + ":" + i) && !s.plots.some(pl => pl.p === P && pl.s === i && !pl.doubt) && has(s.series?.[P]?.[i]);
+          const readV = isAR(s) ? st0.dec : st0.total; let best = null;
+          if (k > 1) for (const P of PL){ if (Array.from({length: N}, (_,i) => open(P, i)).every(Boolean)) { const tv = (s.series[P]||[]).reduce((a,v) => a + (Number(v)||0), 0), d = Math.abs(tv - readV); if (!best || d < best.d) best = {d, slot:[P,0]}; } }
+          if (!best) for (const P of PL) for (let i = 0; i < N; i++) if (open(P, i)) { const d = Math.abs(Number(s.series[P][i]) - readV); if (!best || d < best.d) best = {d, slot:[P,i]}; }
+          if (best) { slot = best.slot; typed = true; }
+        }
         if (!slot) { res[key] = "full"; continue; }
         const got = got0, st = st0;
         let img = null; try { img = (await state.assets.upload(await shrink(blob, 1600))).id; } catch(e){}
         s.plots = s.plots.filter(pl => !(pl.p === slot[0] && pl.s === slot[1]));
-        s.plots.push({p: slot[0], s: slot[1], sh: got, src: "screen", auto: true, link: key, img: img || undefined, at: Date.now()});
-        const arr = (s.series[slot[0]] || []).slice(); while (arr.length < N) arr.push(null);
-        arr[slot[1]] = st ? (isAR(s) ? Math.round(st.dec*10)/10 : st.total) : null; s.series[slot[0]] = arr;
-        s.x[slot[0]] = (Number(s.x[slot[0]]) || 0) + (st?.x || 0);
+        s.plots.push({p: slot[0], s: slot[1], sh: got, src: "screen", auto: true, link: key, img: img || undefined, at: Date.now(), typed: typed || undefined});
+        if (!typed) {
+          const arr = (s.series[slot[0]] || []).slice(); while (arr.length < N) arr.push(null);
+          arr[slot[1]] = st ? (isAR(s) ? Math.round(st.dec*10)/10 : st.total) : null; s.series[slot[0]] = arr;
+          s.x[slot[0]] = (Number(s.x[slot[0]]) || 0) + (st?.x || 0);
+        }
         for (let j = 1; j < k && slot[1] + j < N; j++) cover.add(slot[0] + ":" + (slot[1] + j)); s.cover = [...cover];
         res[key] = slot[0] + ":" + slot[1]; n++;
       } catch(e){ res[key] = "net"; }
@@ -2611,7 +2623,7 @@ async function autoReadLinks(sid){
 let autoAllBusy = false;
 async function autoReadAll(){
   if (MODE !== "coach" || autoAllBusy || !navigator.onLine) return;
-  const ids = state.sessions.filter(s => (s.links||[]).some(l => !(s.linkRes||{})[l.key || l.url])).map(s => s.id);
+  const ids = state.sessions.filter(s => (s.links||[]).some(l => { const r = (s.linkRes||{})[l.key || l.url]; return !r || r === "full"; })).map(s => s.id);
   if (!ids.length) return;
   autoAllBusy = true; let n = 0;
   try { toast(`Reading screen photos from ${ids.length} session${ids.length>1?"s":""}…`, 2500);
@@ -2622,6 +2634,12 @@ async function autoReadAll(){
 async function moveAuto(sid, key, P, S){
   const s0 = state.sessions.find(x => x.id === sid); if (!s0) return;
   const s = JSON.parse(JSON.stringify(s0)), pl = (s.plots||[]).find(q => q.auto && q.link === key); if (!pl) return;
+  if (pl.typed) {
+    s.plots = s.plots.filter(q => q === pl || !(q.p === P && q.s === S)); pl.p = P; pl.s = S;
+    s.linkRes = {...(s.linkRes||{}), [key]: P + ":" + S};
+    await state.db.collection("sessions").doc(sid).update({plots: s.plots, linkRes: s.linkRes});
+    toast(`Moved to ${POS.find(q=>q[0]===P)[1]} series ${S+1}`); route(); return;
+  }
   useGeom(s); const N = seriesN(s), st = stats(pl.sh), val = st ? (isAR(s) ? Math.round(st.dec*10)/10 : st.total) : null;
   const a0 = (s.series[pl.p] || []).slice(); a0[pl.s] = null; s.series[pl.p] = a0;
   s.x[pl.p] = Math.max(0, (Number(s.x?.[pl.p]) || 0) - (st?.x || 0));
