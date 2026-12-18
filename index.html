@@ -132,6 +132,23 @@ table.series tr.grand td{font-weight:700;background:var(--soft)}
 .tc-s{font-family:var(--mono);font-size:12.5px;color:var(--muted)}.tc-s b{color:var(--ink);font-size:14px}
 @media (min-width:700px){.tcard{flex-basis:140px}}
 .linkrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.linkrow select{width:auto;min-height:34px;padding:4px 8px}
+.camguide{position:fixed;inset:0;z-index:100;background:#000;color:#fff;display:flex;flex-direction:column;justify-content:space-between}
+.camguide video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.camguide canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.cg-top{position:relative;margin:calc(10px + env(safe-area-inset-top,0px)) 12px 0;padding:12px 14px;border-radius:14px;background:rgba(15,23,42,.78);text-align:center;border:2px solid #ef4444}
+.camguide[data-tone=warn] .cg-top{border-color:#f59e0b}.camguide[data-tone=good] .cg-top{border-color:#22c55e}
+.cg-msg{font-size:22px;font-weight:700;line-height:1.2}.cg-sub{font-size:14px;opacity:.9;margin-top:4px;line-height:1.35}
+.cg-chips{position:relative;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:0 12px auto;padding-top:8px}
+.cg-chip{font-size:12.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:rgba(15,23,42,.72);border:1px solid rgba(255,255,255,.35)}
+.cg-chip.ok{border-color:#22c55e;color:#86efac}.cg-chip.bad{border-color:#ef4444;color:#fca5a5}
+.cg-bot{position:relative;display:flex;align-items:center;justify-content:space-between;padding:14px 18px calc(18px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,rgba(0,0,0,.7))}
+.cg-bot button:not(.cg-shutter){background:rgba(15,23,42,.75);color:#fff;border-color:rgba(255,255,255,.4);min-width:88px}
+.cg-shutter{width:74px;height:74px;border-radius:50%;border:4px solid #fff;background:transparent;padding:4px}.cg-shutter span{display:block;width:100%;height:100%;border-radius:50%;background:#fff}
+.camguide[data-tone=good] .cg-shutter{border-color:#22c55e}
+.cg-acc{position:absolute;inset:0;background:#0b1220;display:flex;flex-direction:column}.cg-acc img{flex:1;min-height:0;width:100%;object-fit:contain;background:#000}
+.cg-acc-b{padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}.cg-ok{font-size:22px;font-weight:700;color:#4ade80}
+.cg-accx{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:12px;z-index:2;background:rgba(15,23,42,.8);color:#fff;border-color:rgba(255,255,255,.4)}
+.cg-acc-r{display:flex;gap:10px}.cg-acc-r button{flex:1}.cg-acc-r button:not(.primary){background:#1e293b;color:#fff}
 .nextbar{display:flex;flex-direction:column;gap:3px;background:#ecfdf5;border:1px solid #86efac;border-radius:10px;padding:10px 12px;font-size:14px;color:#14532d}
 .srctag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);white-space:normal;line-height:1.3}
 .srctag svg{width:13px;height:13px}.srctag.screen{color:#0e7490;border-color:#67e8f9;background:#ecfeff}.srctag.card{color:#7c3aed;border-color:#c4b5fd;background:#f5f3ff}
@@ -642,8 +659,7 @@ function sessionBlock(s, idx){
       ${s.links?.length ? `<div style="font-size:14px;display:flex;flex-direction:column;gap:6px"><span class="label">Photos sent with the submit form</span>${s.links.map((l,k) => { const key = l.key || l.url, r = (s.linkRes||{})[key] || "";
         const m = /^([KPS]):(\d+)$/.exec(r);
         const opts = m ? posOf(s).flatMap(([P, nm]) => Array.from({length: seriesN(s)}, (_,i) => { const mine = P === m[1] && i === +m[2]; const v = s.series?.[P]?.[i];
-          const tp = (s.plots||[]).some(pl => pl.auto && pl.link === key && pl.typed), filled = !(v === null || v === undefined || v === "");
-          const free = mine || (!(s.plots||[]).some(pl => pl.p === P && pl.s === i && !pl.doubt) && (tp ? filled : !filled));
+          const free = mine || (!(s.plots||[]).some(pl => pl.p === P && pl.s === i && !pl.doubt) && (v === null || v === undefined || v === ""));
           return free ? `<option value="${P}:${i}"${mine ? " selected" : ""}>${esc(nm)} series ${i+1}</option>` : ""; })).join("") : "";
         return `<div class="linkrow"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name || "photo " + (k+1))}</a>
           ${m ? `<span class="srctag screen">${camIcon()}Read as</span><select data-mv="${esc(s.id)}" data-key="${esc(key)}" aria-label="Series this photo belongs to">${opts}</select>`
@@ -1004,7 +1020,7 @@ function readScreen(im, opts){
     const nin = pts.filter(p => Math.abs(rho(e,p[0],p[1])-1) < tol).length;
     return {e, nin};
   };
-  const darkInside = e => { let c=0, n=0; for (let r=0.80; r<=0.93; r+=0.01) for (let k=0;k<360;k+=2){ const [x,y]=onE(e,r,k*Math.PI/180); const xi=Math.round(x), yi=Math.round(y); if (xi<0||yi<0||xi>=W||yi>=H) continue; n++; const i=yi*W+xi; if (V[i]<110 || S[i]>90) c++; } return n ? c/n : 0; };
+  const darkInside = e => { let c=0, n=0; for (let r=0.80; r<=0.93; r+=0.01) for (let k=0;k<360;k+=2){ const [x,y]=onE(e,r,k*Math.PI/180); const xi=Math.round(x), yi=Math.round(y); if (xi<0||yi<0||xi>=W||yi>=H) continue; n++; const i=yi*W+xi; if (V[i]<110 || S[i]>90 || dark[i]) c++; } return n ? c/n : 0; };
 
   // ---- 1. find the black: dark regions enclosed by light background ----
   const lab = new Int32Array(N).fill(-1); const comps = [];
@@ -1027,7 +1043,7 @@ function readScreen(im, opts){
     rowsL.forEach((x,y)=>add(x,y)); rowsR.forEach((x,y)=>add(x,y)); colsT.forEach((y,x)=>add(x,y)); colsB.forEach((y,x)=>add(x,y));
     if (pts.length < 60) continue;
     const r = ransac(pts, 400, 0.02); if (!r) continue;
-    const e = r.e; if (4*e.a*e.b < 0.01*N) continue;
+    const e = r.e; if (4*e.a*e.b < 0.004*N) continue;
     const circ = Math.PI*(e.a+e.b); if (r.nin/Math.max(1,circ) < 0.35) continue;
     if (darkInside(e) < 0.6) continue;
     cands.push({size: e.a*e.b, e}); }
@@ -1113,6 +1129,96 @@ function readScreen(im, opts){
   const toMm = (x,y) => { const dx=x-ell.cx, dy=y-ell.cy, c=Math.cos(ell.t), s=Math.sin(ell.t), u=(dx*c+dy*s)/ell.a*black, v=(-dx*s+dy*c)/ell.b*black;
     return {x: u*c - v*s, y: -(u*s + v*c)}; };
   return {ell, shots: px.map(([x,y,kk]) => ({...toMm(x,y), px:x, py:y, last: kk==="r"})), hasLast: reds.length > 0};
+}
+
+/* glare check for the camera guide: share of light pixels inside the black (ring lines and numbers are a small share) */
+function screenGlare(im, ell){
+  const W = im.width, H = im.height, D = im.data; let n = 0, lit = 0, blown = 0;
+  const c = Math.cos(ell.t), s = Math.sin(ell.t);
+  for (let r = 0.25; r <= 0.92; r += 0.03) for (let k = 0; k < 120; k++){
+    const th = k/120*2*Math.PI, u = ell.a*r*Math.cos(th), v = ell.b*r*Math.sin(th);
+    const x = Math.round(ell.cx + u*c - v*s), y = Math.round(ell.cy + u*s + v*c); if (x<0||y<0||x>=W||y>=H) continue;
+    const j = (y*W + x)*4, R = D[j], G = D[j+1], B = D[j+2], mx = Math.max(R,G,B), mn = Math.min(R,G,B);
+    if (G - Math.max(R,B) > 14 || R - Math.max(G,B) > 28) continue;   // shots
+    n++; if (mx > 150 && mx - mn < 40) lit++; if (mx >= 250) blown++; }
+  return n ? {lit: lit/n, blown: blown/n} : {lit: 0, blown: 0};
+}
+
+/* ---- camera guide: live camera with distance, centring, angle, glare and steadiness checks; captures by itself when all are good ---- */
+function openCameraGuide(opt){
+  const RING1 = (T300.r10 + 9*T300.step) / T300.black;       // outer scoring ring, in black radii
+  const ov = document.createElement("div"); ov.className = "camguide"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Take the photo of the screen");
+  ov.innerHTML = `<video id="cgV" playsinline autoplay muted></video><canvas id="cgO" aria-hidden="true"></canvas>
+    <div class="cg-top"><div class="cg-msg" id="cgMsg">Starting camera…</div><div class="cg-sub" id="cgSub">Point the camera at the electronic target screen</div></div>
+    <div class="cg-chips" id="cgChips"></div>
+    <div class="cg-bot"><button type="button" id="cgX">Cancel</button><button type="button" class="cg-shutter" id="cgShot" aria-label="Take photo now"><span></span></button><button type="button" id="cgGal">Gallery</button></div>
+    <div class="cg-acc" id="cgAcc" hidden><button type="button" class="cg-accx" id="cgAccX">Cancel</button><img id="cgImg" alt="Captured photo of the screen"><div class="cg-acc-b"><div class="cg-ok">✓ Photo accepted</div><div class="cg-sub" id="cgAccSub"></div>
+      <div class="cg-acc-r"><button type="button" id="cgRetake">Retake</button><button type="button" class="primary" id="cgUse">Use this photo</button></div></div></div>`;
+  document.body.appendChild(ov);
+  const $c = q => ov.querySelector(q), V = $c("#cgV"), O = $c("#cgO"), oc = O.getContext("2d");
+  let stream = null, timer = null, good = 0, last = null, shot = null, closed = false, st = null;
+  const close = () => { closed = true; clearTimeout(timer); if (stream) stream.getTracks().forEach(t => t.stop()); const im = ov.querySelector("#cgImg"); if (im && im.src.startsWith("blob:")) URL.revokeObjectURL(im.src); ov.remove(); window.__cgStream = null; };
+  const gallery = () => { close(); opt.onGallery && opt.onGallery(); };
+  $c("#cgX").onclick = close; $c("#cgAccX").onclick = close; $c("#cgGal").onclick = gallery;
+  const say = (m, sub, tone) => { $c("#cgMsg").textContent = m; $c("#cgSub").textContent = sub || ""; ov.dataset.tone = tone || ""; };
+  const chips = list => { $c("#cgChips").innerHTML = list.map(([t, ok]) => `<span class="cg-chip ${ok === true ? "ok" : ok === false ? "bad" : ""}">${ok === true ? "✓" : ok === false ? "✕" : "·"} ${esc(t)}</span>`).join(""); };
+  // overlay: guide ring (where the outer ring should sit) and the target as the camera sees it
+  const drawOverlay = (e, tone, aw, ah) => {
+    const cw = O.width = ov.clientWidth * devicePixelRatio, ch = O.height = ov.clientHeight * devicePixelRatio;
+    oc.clearRect(0, 0, cw, ch); const vw = V.videoWidth || 1, vh = V.videoHeight || 1, k = Math.max(cw/vw, ch/vh), ox = (cw - vw*k)/2, oy = (ch - vh*k)/2;
+    const col = tone === "good" ? "#22c55e" : tone === "warn" ? "#f59e0b" : "#ef4444";
+    oc.setLineDash([14*devicePixelRatio, 10*devicePixelRatio]); oc.lineWidth = 3*devicePixelRatio; oc.strokeStyle = "rgba(255,255,255,.85)";
+    const gr = Math.min(vw, vh) * 0.38 * k; oc.beginPath(); oc.arc(ox + vw*k/2, oy + vh*k/2, gr, 0, 2*Math.PI); oc.stroke(); oc.setLineDash([]);
+    if (!e) return; const f = vw / aw;
+    oc.strokeStyle = col; oc.lineWidth = 4*devicePixelRatio; oc.beginPath();
+    oc.ellipse(ox + e.cx*f*k, oy + e.cy*f*k, e.a*f*k*RING1, e.b*f*k*RING1, e.t, 0, 2*Math.PI); oc.stroke();
+    oc.lineWidth = 2*devicePixelRatio; oc.beginPath(); oc.ellipse(ox + e.cx*f*k, oy + e.cy*f*k, e.a*f*k, e.b*f*k, e.t, 0, 2*Math.PI); oc.stroke();
+  };
+  const ac = document.createElement("canvas"), ax = ac.getContext("2d", {willReadFrequently: true});
+  const check = () => {
+    if (closed || shot) return;
+    const vw = V.videoWidth, vh = V.videoHeight; if (!vw) { timer = setTimeout(check, 200); return; }
+    const sc = 420 / Math.max(vw, vh); ac.width = Math.round(vw*sc); ac.height = Math.round(vh*sc); ax.drawImage(V, 0, 0, ac.width, ac.height);
+    const im = ax.getImageData(0, 0, ac.width, ac.height), W = ac.width, H = ac.height, S0 = Math.min(W, H);
+    let r = null; try { r = readScreen(im, {black: T300.black, expected: 0}); } catch(e){}
+    const e = r && r.ell && (!r.err || r.err === "shots") ? r.ell : null;
+    if (!e){ good = 0; last = null; say("Point at the target", "Show the whole target of the electronic screen inside the circle", "bad"); chips([["Target", false]]); drawOverlay(null, "bad", W, H); timer = setTimeout(check, 250); return; }
+    const outer = 2 * Math.max(e.a, e.b) * RING1 / S0, ang = Math.acos(Math.min(e.a, e.b) / Math.max(e.a, e.b)) * 180 / Math.PI;
+    const dx = (e.cx - W/2) / S0, dy = (e.cy - H/2) / S0, gl = screenGlare(im, e);
+    const steady = last ? Math.hypot(e.cx - last.cx, e.cy - last.cy) / S0 < 0.02 && Math.abs(e.a - last.a) / e.a < 0.04 : false; last = e;
+    const nShots = r.err ? 0 : r.shots.length;
+    const okDist = outer >= 0.55 && outer <= 0.97, okCentre = Math.abs(dx) < 0.12 && Math.abs(dy) < 0.12, okAng = ang <= 18, okGlare = gl.blown < 0.006;
+    chips([["Distance", okDist], ["Centre", okCentre], [`Angle ${Math.round(ang)}°`, okAng], ["Glare", okDist ? okGlare : null], ["Steady", okDist && okCentre ? steady : null]]);
+    let tone = "warn";
+    if (outer < 0.55) say("Move closer", "Bring the phone closer until the target fills the circle");
+    else if (outer > 0.97) say("Move back a little", "The outer rings must stay inside the picture");
+    else if (!okCentre) say(Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "Move the phone left" : "Move the phone right") : (dy < 0 ? "Move the phone up" : "Move the phone down"), "Keep the target in the middle of the circle");
+    else if (!okAng) say(ang > 24 ? "Hold the phone straight" : "Almost straight", `The phone is at ${Math.round(ang)}° to the screen. Face the screen square on, phone parallel to it`);
+    else if (!okGlare) say("Glare on the screen", "Shade the screen with your hand or move slightly to one side of the light");
+    else if (!steady) { say("Hold still", "Keep the phone steady", "good"); tone = "good"; }
+    else { tone = "good"; say("Hold still… capturing", nShots ? `${nShots} shot${nShots>1?"s":""} seen` : "", "good"); }
+    if (tone !== "good" && !(okDist && okCentre && okAng && okGlare)) ov.dataset.tone = outer < 0.4 || ang > 20 ? "bad" : "warn";
+    drawOverlay(e, ov.dataset.tone, W, H);
+    good = okDist && okCentre && okAng && okGlare && steady ? good + 1 : 0;
+    if (good >= 3) { capture(true); return; }
+    timer = setTimeout(check, 220);
+  };
+  const capture = async auto => {
+    if (shot || !V.videoWidth) return;
+    const c = document.createElement("canvas"); c.width = V.videoWidth; c.height = V.videoHeight; c.getContext("2d").drawImage(V, 0, 0);
+    shot = await new Promise(res => c.toBlob(res, "image/jpeg", 0.92)); if (!shot) return;
+    try { navigator.vibrate && navigator.vibrate(40); } catch(e){}
+    clearTimeout(timer); V.pause();
+    $c("#cgImg").src = URL.createObjectURL(shot); $c("#cgAcc").hidden = false;
+    $c("#cgAccSub").textContent = auto ? "Distance, centre, angle and glare were all good." : "Taken by hand. Check the reading after it is plotted.";
+  };
+  $c("#cgShot").onclick = () => capture(false);
+  $c("#cgRetake").onclick = () => { URL.revokeObjectURL($c("#cgImg").src); shot = null; good = 0; last = null; $c("#cgAcc").hidden = true; V.play(); check(); };
+  $c("#cgUse").onclick = () => { const f = new File([shot], "screen-" + Date.now() + ".jpg", {type: "image/jpeg"}); close(); opt.onPhoto(f); };
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { gallery(); return; }
+  navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}, width: {ideal: 1920}, height: {ideal: 1920}}, audio: false})
+    .then(sm => { if (closed) { sm.getTracks().forEach(t => t.stop()); return; } stream = sm; window.__cgStream = sm; V.srcObject = sm; V.play().catch(()=>{}); say("Point at the target", "Show the whole target inside the circle"); check(); })
+    .catch(() => { $c("#cgShot").style.visibility = "hidden"; say("Camera not available", "Allow the camera for Range Card, or pick the photo from the gallery", "bad"); });
 }
 
 /* ---- Phase 2: target geometry (ISSF 300m rifle target, mm) ---- */
@@ -1650,9 +1756,9 @@ function openPlotter(sessionId, pos, ser, opt){
       <div class="muted" style="font-size:13px">${ed ? "Read from screen, corrected by hand." : "Read from screen."}</div></div>` : "";
     const hx = $p("#pSavedX"); if (hx) hx.onclick = () => { const im = box.querySelector("img"); const hid = im.style.display === "none"; im.style.display = hid ? "" : "none"; hx.textContent = hid ? "Hide" : "Show"; };
   };
-  $p("#pRead").onclick = () => $p("#pReadF").click();
-  $p("#pReadF").onchange = async () => {
-    const file = $p("#pReadF").files[0]; $p("#pReadF").value = ""; if (!file) return;
+  $p("#pRead").onclick = () => openCameraGuide({onPhoto: f => readFile(f), onGallery: () => $p("#pReadF").click()});
+  $p("#pReadF").onchange = () => { const file = $p("#pReadF").files[0]; $p("#pReadF").value = ""; if (file) readFile(file); };
+  const readFile = async file => {
     const box = $p("#pReadBox"); box.innerHTML = `<div class="readbox"><div class="muted">Reading the screen photo…</div></div>`;
     try {
       const url = URL.createObjectURL(file);
@@ -2529,7 +2635,8 @@ async function importPayload(p, meta){
   }
   const sid = "sync-" + String(p.sid).replace(/[^a-z0-9]/gi,"").slice(0,32);
   const old = state.sessions.find(x => x.id === sid);
-  if (old && (old.updatedAt || 0) >= (p.u || 0)) {
+  const IMPORT_V = 2;   // 2: screen readings take their own series; doubtful card readings never move them
+  if (old && (old.updatedAt || 0) >= (p.u || 0) && (old.iv || 0) >= IMPORT_V) {
     if (meta?.links?.length && !(old.links||[]).length) { await state.db.collection("sessions").doc(sid).update({links: meta.links}); return "updated"; }
     return "same";
   }
@@ -2537,9 +2644,12 @@ async function importPayload(p, meta){
   const series = p.s || {K:[],P:[],S:[]};
   for (const k of Object.keys(series)) if (Array.isArray(series[k])) series[k] = series[k].map((v,i) => { const n = Number(v); if (v !== null && v !== "" && Number.isFinite(n) && (n > maxV || n < 0)) { bad.push({p:k, s:i, v:n}); return null; } return v; });
   const used = {};
-  const plots = (p.a || []).filter(g => g && Array.isArray(g.sh) && g.sh.length).map(g => {
+  const isDoubt = g => g.src === "c" && g.sh.length > sprP;
+  const raw = (p.a || []).filter(g => g && Array.isArray(g.sh) && g.sh.length);
+  const plots = [...raw.filter(g => !isDoubt(g)), ...raw.filter(isDoubt)].map(g => {
     const P = ["K","P","S"].includes(g.p) ? g.p : "P"; used[P] = used[P] || new Set();
-    let s = Number.isInteger(g.s) ? g.s : 0; if (s < 0) s = -1; else { while (used[P].has(s)) s++; } used[P].add(s);
+    let s = Number.isInteger(g.s) ? g.s : 0;
+    if (s < 0) s = -1; else if (!isDoubt(g)) { while (used[P].has(s)) s++; used[P].add(s); }
     const src = g.src === "s" || g.src === "se" ? "screen" : g.src === "c" ? "card" : g.src === "h" ? "hand" : undefined;
     const chk = Array.isArray(g.ck) ? {read: Number(g.ck[0]), screen: Number(g.ck[1]), fin: g.ck[2] ?? null} : undefined;
     const doubt = src === "card" && g.sh.length > sprP ? true : undefined;
@@ -2551,7 +2661,13 @@ async function importPayload(p, meta){
     range: p.r || "", wind: p.w || "", light: p.l || "", temp: p.t || "", shooterRemarks: p.m || "", coachRemarks: old?.coachRemarks || p.c || "",
     review: p.rv || null, photos: [], plots, files: [], links: (meta?.links && meta.links.length) ? meta.links : (old?.links || []),
     source: {kind:"shooter", submittedAt: meta?.submittedAt || null, verified},
-    createdAt: old?.createdAt || Date.now(), updatedAt: p.u || Date.now(), syncedAt: Date.now()};
+    createdAt: old?.createdAt || Date.now(), updatedAt: p.u || Date.now(), syncedAt: Date.now(), iv: IMPORT_V};
+  if (old){   // keep what the coach added on this device
+    for (const k of ["feedback", "fbSentAt", "fbAt", "coachSeen"]) if (old[k] !== undefined && doc[k] === undefined) doc[k] = old[k];
+    const mine = (old.plots||[]).filter(pl => !pl.imported && !pl.auto);
+    for (const pl of mine) { doc.plots = doc.plots.filter(q => !(q.p === pl.p && q.s === pl.s)); doc.plots.push(pl); }
+    for (const pl of (old.plots||[]).filter(q => q.auto && q.img)) { try { await state.assets.delete(pl.img); } catch(e){} }
+  }
   await state.db.collection("sessions").doc(sid).set(doc);
   return old ? "updated" : "added";
 }
@@ -2573,7 +2689,7 @@ async function readBlobScreen(blob, s){
 async function autoReadLinks(sid){
   const s0 = state.sessions.find(x => x.id === sid);
   if (MODE !== "coach" || !s0 || !(s0.links||[]).length || autoBusy.has(sid)) return 0;
-  const res = {...(s0.linkRes || {})}; const todo = s0.links.filter(l => { const r = res[l.key || l.url]; return !r || r === "full"; }); if (!todo.length) return 0;
+  const res = {...(s0.linkRes || {})}; const todo = s0.links.filter(l => !res[l.key || l.url]); if (!todo.length) return 0;
   autoBusy.add(sid); let n = 0;
   const s = JSON.parse(JSON.stringify(s0)); s.plots = s.plots || []; s.series = s.series || {}; s.x = {...(s.x||{})};
   try {
@@ -2585,7 +2701,9 @@ async function autoReadLinks(sid){
         const blob = await r0.blob(); const r = await readBlobScreen(blob, s);
         if (r.err || r.shots.length < 5) continue;
         const got0 = r.shots.slice(0, r.exp || spr).map(q => ({x: Math.round(q.x*10)/10, y: Math.round(q.y*10)/10})), st0 = stats(got0);
-        const same = s.plots.find(pl => pl.src === "screen" && !pl.doubt && (pl.sh||[]).length === got0.length && st0 && Math.abs((stats(pl.sh)?.total ?? -99) - st0.total) <= 1);
+        const near = (A, B) => A.reduce((t, q) => t + Math.min(...B.map(b => Math.hypot(q.x-b.x, q.y-b.y))), 0) / A.length;
+        const same = s.plots.find(pl => !pl.doubt && Math.abs((pl.sh||[]).length - got0.length) <= 2 && (pl.sh||[]).length >= 5
+          && Math.max(near(got0, pl.sh), near(pl.sh, got0)) < 0.06 * T300.black);
         if (same) { res[key] = "same:" + same.p + ":" + same.s; continue; }
         // a screen with more shots than the session's series (e.g. 20 shots, 10-shot series) fills a whole position
         const cover = new Set(s.cover || []), k = Math.max(1, Math.ceil(got0.length / spr));
@@ -2593,25 +2711,14 @@ async function autoReadLinks(sid){
         let slot = null;
         if (k > 1) for (const P of PL){ if (Array.from({length: N}, (_,i) => free(P, i)).every(Boolean)) { slot = [P, 0]; break; } }
         if (!slot) for (const P of PL){ for (let i = 0; i < N && !slot; i++) if (free(P, i)) slot = [P, i]; if (slot) break; }
-        let typed = false;
-        if (!slot && st0) {   // every series already typed by the shooter: put the target on the typed series whose score is closest, keep the typed score
-          const has = v => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
-          const open = (P, i) => !cover.has(P + ":" + i) && !s.plots.some(pl => pl.p === P && pl.s === i && !pl.doubt) && has(s.series?.[P]?.[i]);
-          const readV = isAR(s) ? st0.dec : st0.total; let best = null;
-          if (k > 1) for (const P of PL){ if (Array.from({length: N}, (_,i) => open(P, i)).every(Boolean)) { const tv = (s.series[P]||[]).reduce((a,v) => a + (Number(v)||0), 0), d = Math.abs(tv - readV); if (!best || d < best.d) best = {d, slot:[P,0]}; } }
-          if (!best) for (const P of PL) for (let i = 0; i < N; i++) if (open(P, i)) { const d = Math.abs(Number(s.series[P][i]) - readV); if (!best || d < best.d) best = {d, slot:[P,i]}; }
-          if (best) { slot = best.slot; typed = true; }
-        }
         if (!slot) { res[key] = "full"; continue; }
         const got = got0, st = st0;
         let img = null; try { img = (await state.assets.upload(await shrink(blob, 1600))).id; } catch(e){}
         s.plots = s.plots.filter(pl => !(pl.p === slot[0] && pl.s === slot[1]));
-        s.plots.push({p: slot[0], s: slot[1], sh: got, src: "screen", auto: true, link: key, img: img || undefined, at: Date.now(), typed: typed || undefined});
-        if (!typed) {
-          const arr = (s.series[slot[0]] || []).slice(); while (arr.length < N) arr.push(null);
-          arr[slot[1]] = st ? (isAR(s) ? Math.round(st.dec*10)/10 : st.total) : null; s.series[slot[0]] = arr;
-          s.x[slot[0]] = (Number(s.x[slot[0]]) || 0) + (st?.x || 0);
-        }
+        s.plots.push({p: slot[0], s: slot[1], sh: got, src: "screen", auto: true, link: key, img: img || undefined, at: Date.now()});
+        const arr = (s.series[slot[0]] || []).slice(); while (arr.length < N) arr.push(null);
+        arr[slot[1]] = st ? (isAR(s) ? Math.round(st.dec*10)/10 : st.total) : null; s.series[slot[0]] = arr;
+        s.x[slot[0]] = (Number(s.x[slot[0]]) || 0) + (st?.x || 0);
         for (let j = 1; j < k && slot[1] + j < N; j++) cover.add(slot[0] + ":" + (slot[1] + j)); s.cover = [...cover];
         res[key] = slot[0] + ":" + slot[1]; n++;
       } catch(e){ res[key] = "net"; }
@@ -2623,7 +2730,7 @@ async function autoReadLinks(sid){
 let autoAllBusy = false;
 async function autoReadAll(){
   if (MODE !== "coach" || autoAllBusy || !navigator.onLine) return;
-  const ids = state.sessions.filter(s => (s.links||[]).some(l => { const r = (s.linkRes||{})[l.key || l.url]; return !r || r === "full"; })).map(s => s.id);
+  const ids = state.sessions.filter(s => (s.links||[]).some(l => !(s.linkRes||{})[l.key || l.url])).map(s => s.id);
   if (!ids.length) return;
   autoAllBusy = true; let n = 0;
   try { toast(`Reading screen photos from ${ids.length} session${ids.length>1?"s":""}…`, 2500);
@@ -2634,12 +2741,6 @@ async function autoReadAll(){
 async function moveAuto(sid, key, P, S){
   const s0 = state.sessions.find(x => x.id === sid); if (!s0) return;
   const s = JSON.parse(JSON.stringify(s0)), pl = (s.plots||[]).find(q => q.auto && q.link === key); if (!pl) return;
-  if (pl.typed) {
-    s.plots = s.plots.filter(q => q === pl || !(q.p === P && q.s === S)); pl.p = P; pl.s = S;
-    s.linkRes = {...(s.linkRes||{}), [key]: P + ":" + S};
-    await state.db.collection("sessions").doc(sid).update({plots: s.plots, linkRes: s.linkRes});
-    toast(`Moved to ${POS.find(q=>q[0]===P)[1]} series ${S+1}`); route(); return;
-  }
   useGeom(s); const N = seriesN(s), st = stats(pl.sh), val = st ? (isAR(s) ? Math.round(st.dec*10)/10 : st.total) : null;
   const a0 = (s.series[pl.p] || []).slice(); a0[pl.s] = null; s.series[pl.p] = a0;
   s.x[pl.p] = Math.max(0, (Number(s.x?.[pl.p]) || 0) - (st?.x || 0));
