@@ -154,6 +154,8 @@ table.series tr.grand td{font-weight:700;background:var(--soft)}
 .updbar b{font-size:15px}
 .wncard{border:2px solid var(--accent,#e4572e)}.wnlist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14.5px;line-height:1.4}
 .wncard a.btn{display:inline-flex;align-items:center;padding:9px 14px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit;font-weight:600}
+.appv{font-weight:600;white-space:nowrap}.appv.ok{color:#15803d}.appv.old{color:#b45309}
+.appsum{font-size:13.5px;line-height:1.45;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);margin-bottom:8px}
 .nextbar{display:flex;flex-direction:column;gap:3px;background:#ecfdf5;border:1px solid #86efac;border-radius:10px;padding:10px 12px;font-size:14px;color:#14532d}
 .srctag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);white-space:normal;line-height:1.3}
 .srctag svg{width:13px;height:13px}.srctag.screen{color:#0e7490;border-color:#67e8f9;background:#ecfeff}.srctag.card{color:#7c3aed;border-color:#c4b5fd;background:#f5f3ff}
@@ -376,8 +378,11 @@ function calc(s){
     const filled = arr.filter(v => v !== null && v !== "" && !isNaN(v)).map(Number);
     const t = filled.reduce((a,b)=>a+b,0);
     const xx = PK.includes(k) ? Number(s.x?.[k]||0) : 0;
-    out.pos[k] = {total:Math.round(t*10)/10, shots:filled.length*spr, avg: filled.length ? t/(filled.length*spr) : null, x: xx};
-    out.total += t; out.shots += filled.length*spr; out.x += xx;
+    // a screen photo with more shots than one series (e.g. 20 shots in a 10-shot-series session) also covers the next series
+    const cov = (s.cover||[]).filter(c => c.startsWith(k + ":") && +c.split(":")[1] < n && !(arr[+c.split(":")[1]] !== null && arr[+c.split(":")[1]] !== undefined && arr[+c.split(":")[1]] !== "")).length;
+    const nShots = (filled.length + cov) * spr;
+    out.pos[k] = {total:Math.round(t*10)/10, shots:nShots, avg: filled.length ? t/nShots : null, x: xx};
+    out.total += t; out.shots += nShots; out.x += xx;
   }
   out.total = Math.round(out.total*10)/10;
   out.max = n*PK.length*spr*10;
@@ -458,13 +463,19 @@ function renderSquad(){
   const thisMonth = state.sessions.filter(s => (s.date||"").startsWith(month)).length;
   const photos = state.sessions.reduce((a,s)=>a+(s.photos?.length||0),0);
   const shooters = [...state.shooters].sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+  // app version each shooter last submitted from (sessions that came from the shooter app)
+  const appOf = id => { const sub = state.sessions.filter(s => s.shooterId === id && s.syncedAt);
+    if (!sub.length) return null; const l = sub.reduce((a,b) => (b.updatedAt||0) > (a.updatedAt||0) ? b : a); return {av: Number(l.av) || 0, at: l.updatedAt}; };
+  const appChip = id => { const a = appOf(id); if (!a) return "";
+    return a.av >= APP_BUILD ? ` · <span class="appv ok">✓ App up to date</span>` : ` · <span class="appv old">Old app · last sent ${esc(fmtDate(new Date(a.at).toISOString().slice(0,10)))}</span>`; };
+  const appStats = (() => { let up = 0, old = 0, none = 0; for (const sh of shooters) { const a = appOf(sh.id); if (!a) none++; else if (a.av >= APP_BUILD) up++; else old++; } return {up, old, none}; })();
   let rows = shooters.map(sh => {
     const ss = sessionsFor(sh.id); const last = ss[0]; const lc = last ? calc(last) : null;
     const best = ss.reduce((m,s)=>{const c=calc(s); return c.avg!==null && (m===null || c.avg>m.avg) ? c : m;}, null);
     return `<button class="item" data-go="${esc(sh.id)}">
       <span class="name">${esc(shooterLabel(sh))}</span>
       <span class="score">${lc ? `<b>${fmtNum(lc.total)}</b><span class="label">last · of ${lc.max}</span>` : `<span class="label">No sessions</span>`}</span>
-      <span class="sub">${sh.approved ? "" : `<b style="color:var(--warn)">Awaiting approval</b> · `}${sh.serviceNo ? "ID " + esc(sh.serviceNo) : "No ID"} · ${ss.length} session${ss.length===1?"":"s"}${best ? ` · best avg <span class="num">${best.avg.toFixed(2)}</span>/shot` : ""}</span>
+      <span class="sub">${sh.approved ? "" : `<b style="color:var(--warn)">Awaiting approval</b> · `}${sh.serviceNo ? "ID " + esc(sh.serviceNo) : "No ID"} · ${ss.length} session${ss.length===1?"":"s"}${best ? ` · best avg <span class="num">${best.avg.toFixed(2)}</span>/shot` : ""}${MODE === "coach" ? appChip(sh.id) : ""}</span>
     </button>`;
   }).join("");
   v.innerHTML = whatsNewCard() + `
@@ -488,6 +499,7 @@ function renderSquad(){
       <div><div class="label">Target photos</div><div class="v">${photos}</div></div>
     </div>
     ${MODE === "coach" ? syncCard() : unsentBanner()}
+    ${MODE === "coach" && shooters.length ? `<div class="appsum"><b>App version</b> · <span class="appv ok">${appStats.up} up to date</span> · <span class="appv old">${appStats.old} on an old app</span> · ${appStats.none} not submitted yet<br><span class="muted">From each shooter's last submitted session. A shooter shows as up to date after they submit once from the new version.</span></div>` : ""}
     ${shooters.length ? `<div class="list">${rows}</div>` : `
       <div class="card">
         <h2>Start the record</h2>
@@ -2136,7 +2148,7 @@ function sessionPayload(s, prec){
   const a = (s.photos||[]).filter(p => p.an?.ppm && p.an.shots?.length).map(p => ({p: p.pos||"-", s: Number.isInteger(p.series) ? p.series : null, src:"c", sh: anToMm(p.an).map(q => [r(q.x), r(q.y)])}))
     .concat((s.plots||[]).filter(pl => pl.sh?.length).map(pl => ({p: pl.p, s: pl.s, src: pl.src === "screen" ? (pl.ed ? "se" : "s") : pl.src === "card" ? "c" : pl.imported && !pl.src ? undefined : "h", ck: pl.chk && pl.chk.screen !== null && pl.chk.screen !== undefined ? [pl.chk.read, pl.chk.screen, pl.chk.fin] : undefined, sh: pl.sh.map(q => [r(q.x), r(q.y)])})));
   return {v:2, dk:discKey(s), pp:perPosOf(s), dg:s.dgeom||null, dp:s.dpos||null, rv:s.review||null, mb:sh.mobile||"", sid:s.id, u:s.updatedAt||Date.now(), shId:sh.id, n:sh.name||"", i:sh.serviceNo||"", rf:sh.rifle||"",
-    d:s.date, k:s.kind, ev:evOf(s), tl:s.timeLimit ?? null, f:s.format, spr:sprOf(s), g:s.group, cd:(shooterById(s.shooterId)||{}).coachCode||"", s:s.series, x:s.x, r:s.range, w:s.wind, l:s.light, t:s.temp, m:s.shooterRemarks, c:s.coachRemarks, a};
+    d:s.date, k:s.kind, ev:evOf(s), tl:s.timeLimit ?? null, f:s.format, spr:sprOf(s), g:s.group, cd:(shooterById(s.shooterId)||{}).coachCode||"", s:s.series, x:s.x, r:s.range, w:s.wind, l:s.light, t:s.temp, m:s.shooterRemarks, c:s.coachRemarks, a, av: APP_BUILD};
 }
 async function submitToCoach(id){
   const s = state.sessions.find(x => x.id === id); if (!s) return;
@@ -2191,7 +2203,8 @@ function showUpdateBar(){
   b.onclick = () => location.reload(); document.body.appendChild(b);
 }
 /* ---- what's new: shown once after an update ---- */
-const APP_VERSION = "2026-12-18";
+const APP_VERSION = "2026-12-18";   // What's new text version: change only when there is something to announce
+const APP_BUILD = 20;               // raise by 1 with every publish; shooters' sessions report it to RC Coach
 const WHATS_NEW = {
   shooter: ["<b>Camera guide:</b> Read electronic target screen opens the camera in Range Card and tells you to move closer, hold straight or avoid glare. It takes the photo by itself when everything is right.",
             "<b>Save series</b> stays at the bottom of Plot shots.",
@@ -2728,7 +2741,7 @@ async function importPayload(p, meta){
     range: p.r || "", wind: p.w || "", light: p.l || "", temp: p.t || "", shooterRemarks: p.m || "", coachRemarks: old?.coachRemarks || p.c || "",
     review: p.rv || null, photos: [], plots, files: [], links: (meta?.links && meta.links.length) ? meta.links : (old?.links || []),
     source: {kind:"shooter", submittedAt: meta?.submittedAt || null, verified},
-    createdAt: old?.createdAt || Date.now(), updatedAt: p.u || Date.now(), syncedAt: Date.now(), iv: IMPORT_V};
+    createdAt: old?.createdAt || Date.now(), updatedAt: p.u || Date.now(), syncedAt: Date.now(), iv: IMPORT_V, av: Number(p.av) || 0, subAt: meta?.submittedAt || null};
   if (old){   // keep what the coach added on this device
     for (const k of ["feedback", "fbSentAt", "fbAt", "coachSeen"]) if (old[k] !== undefined && doc[k] === undefined) doc[k] = old[k];
     const mine = (old.plots||[]).filter(pl => !pl.imported && !pl.auto);
