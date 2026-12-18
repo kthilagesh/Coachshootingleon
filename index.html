@@ -156,6 +156,16 @@ table.series tr.grand td{font-weight:700;background:var(--soft)}
 .wncard a.btn{display:inline-flex;align-items:center;padding:9px 14px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit;font-weight:600}
 .appv{font-weight:600;white-space:nowrap}.appv.ok{color:#15803d}.appv.old{color:#b45309}
 .appsum{font-size:13.5px;line-height:1.45;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);margin-bottom:8px}
+.anahead{display:flex;align-items:baseline;gap:10px;margin:8px 2px -4px}.anahead h2{margin:0}
+.ana{gap:10px}.ana svg{width:100%;height:auto}.anan{margin:0;font-size:12.5px;color:var(--muted);line-height:1.4}
+.anal{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.4}.anal .pos{font-size:11px}
+.anat{width:100%;border-collapse:collapse;font-size:13.5px}.anat th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;text-align:left;padding:6px 6px;border-bottom:1px solid var(--line)}
+.anat td{padding:7px 6px;border-bottom:1px solid var(--line);white-space:nowrap}.anat td.num,.anat th:not(:first-child){text-align:right}.anat.sq td:nth-child(2),.anat.sq th:nth-child(2){text-align:left}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.anat td small{font-size:11px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted)}.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.zerow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.zerosvg{width:180px!important;flex:0 0 auto;background:var(--surface);border-radius:50%}
+.okt{color:var(--good);font-weight:600}.warnt{color:var(--crit)}.amber{color:var(--warn);font-weight:600}
+.linkbtn{background:none;border:0;padding:0;min-height:0;color:var(--p);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
 .nextbar{display:flex;flex-direction:column;gap:3px;background:#ecfdf5;border:1px solid #86efac;border-radius:10px;padding:10px 12px;font-size:14px;color:#14532d}
 .srctag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);white-space:normal;line-height:1.3}
 .srctag svg{width:13px;height:13px}.srctag.screen{color:#0e7490;border-color:#67e8f9;background:#ecfeff}.srctag.card{color:#7c3aed;border-color:#c4b5fd;background:#f5f3ff}
@@ -506,6 +516,7 @@ function renderSquad(){
         <p class="muted" style="margin:0">Add each shooter once. Then log every 300m 3P session against them: series scores for kneeling, prone and standing, inner tens, conditions, coach remarks and a photo of each target card. Scores, trends and photos build up shooter-wise.</p>
         <div><button class="primary" id="addFirst">Add first shooter</button></div>
       </div>`}
+    ${squadAnalysis(shooters)}
     ${state.shooters.length ? `<button class="quick" id="quickPlot">${quickTarget()}<span><b>Plot shots now</b><span class="muted" style="font-size:14px">Tap where each shot hit on the target. Score and group size work out as you go.</span></span></button>` : ""}
     <div class="card" style="gap:8px">
       ${MODE === "coach" ? `<h2 style="font-size:17px">Install</h2><p style="margin:0;font-size:14px">Add Range Card Coach to your home screen so it opens like an app and works offline.</p>` : `<h2 style="font-size:17px">How to send your scores</h2>
@@ -519,6 +530,7 @@ function renderSquad(){
       </div>
     </details>`;
   v.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { location.hash = "shooter-" + b.dataset.go; });
+  wireSquadAnalysis(v);
   const a = $("#addShooter"); if (a) a.onclick = () => openShooterForm();
   const f = $("#addFirst"); if (f) f.onclick = () => openShooterForm();
   wireBackup();
@@ -595,7 +607,7 @@ function renderShooter(id){
       `<button class="primary big" id="bigLog">+ Log a session</button>
        <button class="quick" id="quickHere">${quickTarget()}<span><b>Plot shots now</b><span class="muted" style="font-size:14px">Tap where each shot hit on the target. Score and group size work out as you go.</span></span></button>`;
   } else if (tab === "records") {
-    body = discSeg + strip + posCard + goalsCard(sh, scored) + screenCard(all) + galleryCard(ss) + patternCard(ss) + shotOrderCard(ss) +
+    body = discSeg + strip + posCard + goalsCard(sh, scored) + screenCard(all) + galleryCard(ss) + patternCard(ss) + shotOrderCard(ss) + coachAnalysis(ss) +
       (sh.notes ? `<div class="remark"><div class="label">Coach notes</div>${esc(sh.notes)}</div>` : "") + sessionsHtml;
   } else {
     const clickTxt = Number(sh.clickMm) > 0 && Number(sh.clickDist) > 0 ? `${esc(sh.clickMm)} mm at ${esc(sh.clickDist)} m` : "Not set · add it to see corrections in clicks";
@@ -1252,7 +1264,14 @@ function stats(pts){
   if (!pts.length) return null;
   const sc = pts.map(p => shotScore(Math.hypot(p.x,p.y)));
   const mx = pts.reduce((a,p)=>a+p.x,0)/pts.length, my = pts.reduce((a,p)=>a+p.y,0)/pts.length;
-  let es = 0, ea = -1, eb = -1; for (let i=0;i<pts.length;i++) for (let j=i+1;j<pts.length;j++) { const d = Math.hypot(pts[i].x-pts[j].x, pts[i].y-pts[j].y); if (d > es) { es = d; ea = i; eb = j; } }
+  let es = 0, ea = -1, eb = -1;
+  // the two farthest shots lie on the convex hull: for big sets (shot patterns) only hull points are compared
+  let idx = pts.map((_,i) => i);
+  if (pts.length > 60) { const o = idx.slice().sort((a,b) => pts[a].x - pts[b].x || pts[a].y - pts[b].y), cr = (a,b,c) => (pts[b].x-pts[a].x)*(pts[c].y-pts[a].y) - (pts[b].y-pts[a].y)*(pts[c].x-pts[a].x);
+    const lo = [], up = []; for (const i of o) { while (lo.length > 1 && cr(lo[lo.length-2], lo[lo.length-1], i) <= 0) lo.pop(); lo.push(i); }
+    for (const i of o.slice().reverse()) { while (up.length > 1 && cr(up[up.length-2], up[up.length-1], i) <= 0) up.pop(); up.push(i); }
+    idx = [...new Set(lo.concat(up))]; }
+  for (let a=0;a<idx.length;a++) for (let b=a+1;b<idx.length;b++) { const i = idx[a], j = idx[b]; const d = Math.hypot(pts[i].x-pts[j].x, pts[i].y-pts[j].y); if (d > es) { es = d; ea = Math.min(i,j); eb = Math.max(i,j); } }
   const mr = pts.reduce((a,p)=>a+Math.hypot(p.x-mx,p.y-my),0)/pts.length;
   const cen = pts.reduce((a,p) => a + shotScore(Math.hypot(p.x-mx, p.y-my)).dec, 0);
   return {n:pts.length, cen, sc, total:sc.reduce((a,s)=>a+s.int,0), dec:sc.reduce((a,s)=>a+s.dec,0), x:sc.filter(s=>s.x).length, mpi:{x:mx,y:my}, es, ea, eb, mr};
@@ -2204,7 +2223,7 @@ function showUpdateBar(){
 }
 /* ---- what's new: shown once after an update ---- */
 const APP_VERSION = "2026-12-18";   // What's new text version: change only when there is something to announce
-const APP_BUILD = 20;               // raise by 1 with every publish; shooters' sessions report it to RC Coach
+const APP_BUILD = 20;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
 const WHATS_NEW = {
   shooter: ["<b>Camera guide:</b> Read electronic target screen opens the camera in Range Card and tells you to move closer, hold straight or avoid glare. It takes the photo by itself when everything is right.",
             "<b>Save series</b> stays at the bottom of Plot shots.",
@@ -2214,6 +2233,196 @@ const WHATS_NEW = {
             "<b>Cards side by side:</b> every session shows all its target cards in one row.",
             "<b>Camera guide</b> for shooters: distance, angle and glare checks before the photo is taken."]
 };
+/* ---- coach analysis (RC Coach): fatigue, points lost, zero by position, flyers, sighters, match vs training, 10s, squad table, training load ---- */
+const PCOL = {K:"--k", P:"--p", S:"--s"};
+const pressureKind = k => k === "Match" || k === "Selection trial";
+// every series with plotted shots (screen, hand or card photo), sighters kept apart; doubtful readings left out
+function seriesSets(s){
+  const out = [];
+  for (const pl of (s.plots||[])) if (!pl.doubt && (pl.sh||[]).length >= 3) out.push({p: pl.p, i: pl.s, sh: pl.sh.map(q => ({x:q.x, y:q.y})), sighter: pl.s < 0});
+  for (const ph of (s.photos||[])) if (ph.an?.ppm && ph.an.shots?.length >= 3 && !photoDoubt(s, ph)) out.push({p: ph.pos, i: Number.isInteger(ph.series) ? ph.series : 0, sh: anToMm(ph.an), sighter: false});
+  return out;
+}
+const chrono = (ss, k) => ss.slice(0, k).reverse();   // ss is newest first
+const dShort = d => (d||"").slice(5).split("-").reverse().join("/");
+function miniLines(labels, lines, opt = {}){   // lines: [{color, vals:[number|null]}]
+  const W = 640, H = opt.h || 200, L = 40, R = 14, T = 12, B = 30;
+  const all = lines.flatMap(l => l.vals).filter(v => v !== null && Number.isFinite(v)); if (!all.length) return "";
+  let lo = opt.lo ?? Math.min(...all), hi = opt.hi ?? Math.max(...all); if (hi - lo < 1e-6) { hi += 1; lo -= 1; }
+  const pad = (hi - lo) * 0.08; lo -= opt.lo !== undefined ? 0 : pad; hi += opt.hi !== undefined ? 0 : pad;
+  const x = i => labels.length === 1 ? (L + W - R) / 2 : L + i * (W - L - R) / (labels.length - 1), y = v => T + (hi - v) * (H - T - B) / (hi - lo);
+  const ticks = [lo, (lo + hi) / 2, hi];
+  let g = ticks.map(t => `<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono,monospace">${(opt.fmt || (v => v.toFixed(1)))(t)}</text>`).join("");
+  if (opt.target !== undefined && opt.target >= lo && opt.target <= hi) g += `<line x1="${L}" x2="${W-R}" y1="${y(opt.target)}" y2="${y(opt.target)}" stroke="var(--good,#16a34a)" stroke-dasharray="6 5" stroke-width="1.5"/>`;
+  for (const l of lines){ const p = l.vals.map((v,i) => v === null || !Number.isFinite(v) ? null : [x(i), y(v)]).filter(Boolean); if (!p.length) continue;
+    g += `<polyline points="${p.map(q => q.join(",")).join(" ")}" fill="none" stroke="var(${l.color})" stroke-width="2.2" stroke-linejoin="round"/>` + p.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="3" fill="var(${l.color})"/>`).join(""); }
+  const step = Math.max(1, Math.ceil(labels.length / 7));
+  g += labels.map((t,i) => (i % step === 0 || i === labels.length - 1) ? `<text x="${x(i)}" y="${H-10}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono,monospace">${esc(t)}</text>` : "").join("");
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.label || "Chart")}">${g}</svg>`;
+}
+const legend = keys => `<div class="legend">${keys.map(([c,t]) => `<span><i style="background:var(${c})"></i>${esc(t)}</span>`).join("")}</div>`;
+const anaCard = (title, note, body) => `<div class="card ana"><div class="row"><h2>${esc(title)}</h2><span class="spacer"></span>${note ? `<span class="label">${esc(note)}</span>` : ""}</div>${body}</div>`;
+const anaEmpty = t => `<p class="muted" style="margin:0;font-size:14px">${esc(t)}</p>`;
+
+// 1. fatigue and consistency across a match
+function fatigueCard(ss){
+  if (!ss.length) return "";
+  const s0 = ss[0], n = seriesN(s0), spr = sprOf(s0), PL = posOf(s0);
+  const pool = ss.filter(s => pressureKind(s.kind)).length >= 2 ? ss.filter(s => pressureKind(s.kind)) : ss;
+  const use = pool.filter(s => seriesN(s) === n && sprOf(s) === spr).slice(0, 10);
+  if (n < 2) return anaCard("Fatigue across a match", "", anaEmpty("This event has one series per position, so there is no late-series drop to measure. Spread between positions is in Where the points are lost."));
+  const rows = PL.map(([P, nm]) => {
+    const per = Array.from({length: n}, (_, i) => { const v = use.map(s => Number(s.series?.[P]?.[i])).filter(v => Number.isFinite(v) && v > 0); return v.length ? v.reduce((a,b)=>a+b,0) / v.length : null; });
+    const sds = use.map(s => { const v = (s.series?.[P]||[]).map(Number).filter(v => Number.isFinite(v) && v > 0); if (v.length < 2) return null; const m = v.reduce((a,b)=>a+b,0)/v.length; return Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/v.length); }).filter(v => v !== null);
+    const sd = sds.length ? sds.reduce((a,b)=>a+b,0)/sds.length : null;
+    const f = per.find(v => v !== null), l = [...per].reverse().find(v => v !== null), drop = f !== null && l !== null ? f - l : null;
+    return {P, nm, per, sd, drop};
+  });
+  const thr = spr * 10 * 0.02;
+  const flag = rows.filter(r => r.drop !== null && r.drop > thr).map(r => `${r.nm} drops ${r.drop.toFixed(1)} points from first to last series`);
+  return anaCard("Fatigue across a match", `${use.length} ${pool === ss ? "sessions" : "matches"}`,
+    `<div class="tablewrap"><table class="anat"><thead><tr><th></th>${Array.from({length:n},(_,i)=>`<th>S${i+1}</th>`).join("")}<th>Spread</th></tr></thead><tbody>${rows.map(r => `<tr><td><span class="pos ${r.P}">${r.P}</span></td>${r.per.map(v => `<td class="num">${v === null ? "–" : v.toFixed(1)}</td>`).join("")}<td class="num">${r.sd === null ? "–" : "±" + r.sd.toFixed(1)}</td></tr>`).join("")}</tbody></table></div>
+     <p class="anan">${flag.length ? "⚠ " + esc(flag.join(" · ")) + "." : "No late-series drop."} Spread = how much series scores vary inside one match (lower is steadier).</p>`);
+}
+
+// 2. where the points are lost: centre (sight / zero) against group (hold, trigger, position), per 10 shots
+function pointsLostCard(ss){
+  const pts = chrono(ss, 10).map(s => { const by = {}; for (const z of seriesSets(s)) if (!z.sighter) (by[z.p] = by[z.p] || []).push(...z.sh);
+    const r = {s}; for (const [P] of POS) { const st = by[P] && by[P].length >= 5 ? stats(by[P]) : null; r[P] = st ? {c: Math.max(0, st.cen - st.dec) / st.n * 10, g: Math.max(0, st.n*10.9 - st.cen) / st.n * 10} : null; }
+    const allS = Object.values(by).flat(); const sa = allS.length >= 5 ? stats(allS) : null; r.all = sa ? {c: Math.max(0, sa.cen - sa.dec)/sa.n*10, g: Math.max(0, sa.n*10.9 - sa.cen)/sa.n*10} : null; return r; }).filter(r => r.all);
+  if (!pts.length) return anaCard("Where the points are lost", "", anaEmpty("Needs plotted or photographed series (Plot shots, screen photos or target cards)."));
+  const lab = pts.map(r => dShort(r.s.date));
+  const last5 = pts.slice(-5), avg = (P, k) => { const v = last5.map(r => r[P]?.[k]).filter(v => v !== undefined && v !== null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; };
+  const lines = POS.map(([P, nm]) => { const c = avg(P, "c"), g = avg(P, "g"); if (c === null) return "";
+    const call = c > g * 0.6 ? "work on the sight setting / zero" : "work on the group (hold, trigger, position)";
+    return `<li><span class="pos ${P}">${P}</span> ${esc(nm)}: <b>${g.toFixed(1)}</b> lost to group, <b>${c.toFixed(1)}</b> to centre per 10 shots → ${call}</li>`; }).join("");
+  return anaCard("Where the points are lost", "per 10 shots, decimal",
+    miniLines(lab, [{color:"--crit", vals: pts.map(r => r.all.c)}, {color:"--p", vals: pts.map(r => r.all.g)}], {lo: 0, label: "Points lost to centre and to group per session"}) +
+    legend([["--crit","Centre (sight setting / zero)"],["--p","Group (hold, trigger, position)"]]) + `<ul class="anal">${lines}</ul><p class="anan">Average of the last ${last5.length} session${last5.length>1?"s":""}. Centre = points that a perfectly centred group would have scored more.</p>`);
+}
+
+// 3. zero by position: centre of group per session, suggested sight setting, drift
+function zeroCard(ss){
+  const per = {}; for (const s of chrono(ss, 12)) { const by = {}; for (const z of seriesSets(s)) if (!z.sighter) (by[z.p] = by[z.p] || []).push(...z.sh);
+    for (const P of Object.keys(by)) if (by[P].length >= 5) { const st = stats(by[P]); (per[P] = per[P] || []).push({d: s.date, m: st.mpi}); } }
+  const PL = POS.filter(([P]) => per[P]?.length); if (!PL.length) return anaCard("Zero by position", "", anaEmpty("Needs plotted or photographed series."));
+  const Rz = T300.step * 3.2, sz = 200, k = sz/2/Rz;
+  const svg = `<svg viewBox="0 0 ${sz} ${sz}" class="zerosvg" role="img" aria-label="Centre of group per session by position">
+    ${[1,2,3].map(i => `<circle cx="${sz/2}" cy="${sz/2}" r="${i*T300.step*k}" fill="none" stroke="var(--line)"/>`).join("")}
+    <line x1="${sz/2}" x2="${sz/2}" y1="4" y2="${sz-4}" stroke="var(--line)"/><line y1="${sz/2}" y2="${sz/2}" x1="4" x2="${sz-4}" stroke="var(--line)"/>
+    ${PL.map(([P]) => per[P].map((q,i) => { const last = i === per[P].length-1, cx = Math.max(4, Math.min(sz-4, sz/2 + q.m.x*k)), cy = Math.max(4, Math.min(sz-4, sz/2 - q.m.y*k));
+      return `<circle cx="${cx}" cy="${cy}" r="${last ? 6 : 3.5}" fill="var(${PCOL[P]})" opacity="${last ? 1 : 0.45}" ${last ? 'stroke="#fff" stroke-width="1.5"' : ""}/>`; }).join("")).join("")}</svg>`;
+  const lines = PL.map(([P, nm]) => { const a = per[P], prev = a.slice(-6, -1), last = a[a.length-1], use = a.slice(-5);
+    const m = {x: use.reduce((t,q)=>t+q.m.x,0)/use.length, y: use.reduce((t,q)=>t+q.m.y,0)/use.length};
+    let drift = ""; if (prev.length >= 2) { const pm = {x: prev.reduce((t,q)=>t+q.m.x,0)/prev.length, y: prev.reduce((t,q)=>t+q.m.y,0)/prev.length};
+      const d = Math.hypot(last.m.x - pm.x, last.m.y - pm.y); if (d > T300.step*0.6) drift = ` · <b class="warnt">latest moved ${cm(d)} cm (${mpiText({x:last.m.x-pm.x, y:last.m.y-pm.y})})</b>`; }
+    return `<li><span class="pos ${P}">${P}</span> ${esc(nm)}: centre ${mpiText(m)} over ${use.length} session${use.length>1?"s":""} → <b>${correction(m)}</b>${drift}</li>`; }).join("");
+  return anaCard("Zero by position", "centre of group per session", `<div class="zerow">${svg}<div>${legend(PL.map(([P,nm]) => [PCOL[P], nm]))}<p class="anan">Large dot = latest session. Rings = 10, 9 and 8.</p></div></div><ul class="anal">${lines}</ul>`);
+}
+
+// 4. flyers and their direction
+function flyerCard(ss){
+  const dirs = Array(8).fill(0), names = ["High","High right","Right","Low right","Low","Low left","Left","High left"]; let shots = 0, fly = 0;
+  for (const s of ss.slice(0, 10)) for (const z of seriesSets(s)) { if (z.sighter || z.sh.length < 5) continue; const st = stats(z.sh); shots += z.sh.length;
+    const lim = Math.max(2.2 * st.mr, T300.step * 0.6);
+    for (const q of z.sh) { const dx = q.x - st.mpi.x, dy = q.y - st.mpi.y; if (Math.hypot(dx, dy) > lim) { fly++; dirs[Math.round(((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360) / 45) % 8]++; } } }
+  if (!shots) return anaCard("Flyers and their direction", "", anaEmpty("Needs plotted or photographed series."));
+  const mx = Math.max(1, ...dirs), C = 100;
+  const svg = `<svg viewBox="0 0 200 200" class="zerosvg" role="img" aria-label="Direction of flyers">${[0.33,0.66,1].map(f => `<circle cx="${C}" cy="${C}" r="${f*72}" fill="none" stroke="var(--line)"/>`).join("")}
+    ${dirs.map((n,i) => { if (!n) return ""; const a0 = (i*45 - 22.5) * Math.PI/180, a1 = (i*45 + 22.5) * Math.PI/180, r = 72 * n / mx;
+      return `<path d="M${C},${C} L${C + r*Math.sin(a0)},${C - r*Math.cos(a0)} A${r},${r} 0 0 1 ${C + r*Math.sin(a1)},${C - r*Math.cos(a1)} Z" fill="var(--accent,#e4572e)" opacity="0.8"/><text x="${C + (r+12)*Math.sin(i*45*Math.PI/180)}" y="${C - (r+12)*Math.cos(i*45*Math.PI/180) + 4}" text-anchor="middle" font-size="12" fill="var(--ink)" font-weight="600">${n}</text>`; }).join("")}
+    <text x="${C}" y="12" text-anchor="middle" font-size="10" fill="var(--muted)">HIGH</text><text x="${C}" y="199" text-anchor="middle" font-size="10" fill="var(--muted)">LOW</text><text x="4" y="${C+4}" font-size="10" fill="var(--muted)">L</text><text x="196" y="${C+4}" text-anchor="end" font-size="10" fill="var(--muted)">R</text></svg>`;
+  const top = dirs.map((n,i) => [n,i]).filter(([n]) => n).sort((a,b) => b[0]-a[0]).slice(0,2);
+  const hints = {0:"breath not settled, or position collapsing upward", 4:"anticipating the shot, flinch or weak follow-through", 2:"trigger finger position, cheek pressure or cant", 6:"trigger finger position, cheek pressure or cant",
+    1:"cant or natural point of aim off", 3:"cant, or anticipation with a sideways push", 5:"anticipation or jerking the trigger (right-handed shooter)", 7:"cant or natural point of aim off"};
+  return anaCard("Flyers and their direction", "last 10 sessions", `<div class="zerow">${svg}<div><p style="margin:0;font-size:15px"><b>${fly}</b> flyer${fly===1?"":"s"} in ${shots} shots (${(fly/shots*100).toFixed(1)}%)</p>
+    ${top.length ? `<ul class="anal">${top.map(([n,i]) => `<li><b>${names[i]}</b> (${n}): common checks: ${hints[i]}</li>`).join("")}</ul>` : `<p class="anan">No flyers.</p>`}
+    <p class="anan">Flyer = shot well outside its own group (more than 2.2 × the mean radius). Checks are common causes to look at, not a diagnosis.</p></div></div>`);
+}
+
+// 5. sighters to match
+function sighterCard(ss){
+  const rows = [];
+  for (const s of ss.slice(0, 12)) { const sets = seriesSets(s);
+    for (const [P, nm] of POS) { const sg = sets.filter(z => z.sighter && z.p === P).flatMap(z => z.sh), m1 = sets.filter(z => !z.sighter && z.p === P).sort((a,b) => a.i - b.i)[0];
+      if (sg.length >= 2 && m1) { const a = stats(sg).mpi, b = stats(m1.sh).mpi; rows.push({s, P, nm, a, b, d: Math.hypot(b.x, b.y)}); } } }
+  if (!rows.length) return anaCard("Sighters to match", "", anaEmpty("Needs sessions with sighters and match series read or plotted in the same position."));
+  return anaCard("Sighters to match", `${rows.length} position${rows.length>1?"s":""}`, `<ul class="anal">${rows.slice(0, 8).map(r => {
+    const ok = r.d < T300.step * 0.5;
+    return `<li>${esc(dShort(r.s.date))} <span class="pos ${r.P}">${r.P}</span> sighters ${mpiText(r.a)} → first match series ${mpiText(r.b)} ${ok ? `<span class="okt">✓ corrected</span>` : `<b class="warnt">→ still ${cm(r.d)} cm off: ${correction(r.b)}</b>`}</li>`; }).join("")}</ul>
+    <p class="anan">✓ when the first match series is centred within half a ring after the sighters.</p>`);
+}
+
+// 6. match against training, rapid against slow
+function matchTrainCard(ss){
+  const grp = list => { const c = list.map(calc).filter(c => c.avg !== null); const g = list.flatMap(s => seriesSets(s).filter(z => !z.sighter && z.sh.length >= 5).map(z => gsz(stats(z.sh))));
+    return {n: list.length, avg: c.length ? c.reduce((a,x)=>a+x.total,0) / c.reduce((a,x)=>a+x.shots,0) : null, g: g.length ? g.reduce((a,b)=>a+b,0)/g.length : null}; };
+  const recent = ss.filter(s => !isGroup(s)).slice(0, 20);
+  const rows = [["Match / selection", grp(recent.filter(s => pressureKind(s.kind)))], ["Training", grp(recent.filter(s => s.kind === "Practice" || !s.kind))]];
+  const ev = [["Slow fire", grp(recent.filter(s => evOf(s) === "slow"))], ["Rapid fire", grp(recent.filter(s => evOf(s) === "rapid"))]].filter(([,r]) => r.n);
+  const tr = list => list.map(([t, r]) => `<tr><td>${esc(t)}</td><td class="num">${r.n}</td><td class="num">${r.avg === null ? "–" : r.avg.toFixed(2)}</td><td class="num">${r.g === null ? "–" : cm(r.g) + " cm"}</td></tr>`).join("");
+  const m = rows[0][1], t = rows[1][1];
+  const note = m.avg !== null && t.avg !== null ? (m.avg < t.avg - 0.05 ? `Under pressure the average drops by ${(t.avg - m.avg).toFixed(2)} per shot.` : `Match average holds up against training (${(m.avg - t.avg >= 0 ? "+" : "") + (m.avg - t.avg).toFixed(2)} per shot).`) : "Needs both match and training sessions.";
+  return anaCard("Match against training", "last 20 sessions", `<div class="tablewrap"><table class="anat"><thead><tr><th></th><th>Sessions</th><th>Avg / shot</th><th>Group</th></tr></thead><tbody>${tr(rows)}${ev.length > 1 ? tr(ev) : ""}</tbody></table></div><p class="anan">${esc(note)} Group = average group size of plotted series, inner edge to inner edge.</p>`);
+}
+
+// 9. 10s per series over time (shots scoring 10, inner tens included)
+function tensCard(ss){
+  const pts = chrono(ss, 12).map(s => { const r = {s}; const sets = seriesSets(s).filter(z => !z.sighter);
+    for (const [P] of POS) { const zs = sets.filter(z => z.p === P); if (!zs.length) { r[P] = null; continue; }
+      const tens = zs.reduce((a,z) => a + z.sh.filter(q => shotScore(Math.hypot(q.x, q.y)).int >= 10).length, 0), shots = zs.reduce((a,z) => a + z.sh.length, 0);
+      r[P] = tens / shots * sprOf(s); }
+    return r; }).filter(r => POS.some(([P]) => r[P] !== null));
+  if (!pts.length) return anaCard("10s per series", "", anaEmpty("Needs plotted or photographed series."));
+  const PL = POS.filter(([P]) => pts.some(r => r[P] !== null));
+  const last = PL.map(([P, nm]) => { const v = pts.map(r => r[P]).filter(v => v !== null); return `<span class="pos ${P}">${P}</span> ${v[v.length-1].toFixed(1)}`; }).join(" · ");
+  return anaCard("10s per series", `shots scoring 10 per ${sprOf(ss[0])}-shot series`, miniLines(pts.map(r => dShort(r.s.date)), PL.map(([P]) => ({color: PCOL[P], vals: pts.map(r => r[P])})), {lo: 0, label: "Number of 10s per series over sessions"}) +
+    legend(PL.map(([P,nm]) => [PCOL[P], nm])) + `<p class="anan">Latest: ${last}. Counts every shot scoring 10, inner tens included.</p>`);
+}
+
+function coachAnalysis(ss){
+  if (MODE !== "coach" || !ss.length) return "";
+  useGeom(ss[0]);
+  return `<div class="anahead"><h2>Analysis</h2><span class="label">${esc(discLabel(ss[0]))}</span></div>` +
+    pointsLostCard(ss) + zeroCard(ss) + fatigueCard(ss) + flyerCard(ss) + sighterCard(ss) + matchTrainCard(ss) + tensCard(ss);
+}
+
+// 7 + 8. squad table and training load (Squad screen)
+function squadAnalysis(shooters){
+  if (MODE !== "coach" || !shooters.length) return "";
+  const counts = {}; for (const s of state.sessions) counts[discKey(s)] = (counts[discKey(s)] || 0) + 1;
+  const discs = Object.keys(counts).sort((a,b) => counts[b] - counts[a]); if (!discs.length) return "";
+  let dk = lsGet("rc-sq-disc"); if (!discs.includes(dk)) dk = discs[0];
+  const tgt = Number(lsGet("rc-sq-target-" + dk)) || null, now = Date.now(), day = 864e5;
+  const ago = s => (now - new Date((s.date || "") + "T12:00:00").getTime()) / day;
+  const rows = shooters.map(sh => {
+    const ss = sessionsFor(sh.id).filter(s => discKey(s) === dk && !isGroup(s)), cs = ss.map(s => ({s, c: calc(s)})).filter(x => x.c.avg !== null);
+    const mean = l => { const t = l.reduce((a,x)=>a+x.c.total,0), n = l.reduce((a,x)=>a+x.c.shots,0); return n ? t/n : null; };
+    const recent = mean(cs.slice(0, 3)), best = cs.length ? Math.max(...cs.map(x => x.c.avg)) : null;
+    const a1 = mean(cs.filter(x => ago(x.s) <= 28)), a0 = mean(cs.filter(x => ago(x.s) > 28 && ago(x.s) <= 56)), chg = a1 !== null && a0 !== null ? a1 - a0 : null;
+    const l5 = cs.slice(0, 5).map(x => x.c.avg), sd = l5.length >= 2 ? Math.sqrt(l5.reduce((a,b)=>a+(b - l5.reduce((p,q)=>p+q,0)/l5.length)**2,0)/l5.length) : null;
+    const all = sessionsFor(sh.id), w = all.filter(s => ago(s) <= 7), m4 = all.filter(s => ago(s) <= 28);
+    const shotsOf = l => l.reduce((a,s) => a + calc(s).shots + (s.plots||[]).filter(pl => pl.s < 0).reduce((t,pl) => t + (pl.sh||[]).length, 0), 0);
+    const lastD = all[0]?.date || null, idle = lastD ? Math.floor(ago(all[0])) : null;
+    return {sh, recent, best, chg, sd, n: cs.length, w: w.length, wShots: shotsOf(w), m4: m4.length, m4Shots: shotsOf(m4), lastD, idle};
+  });
+  const ranked = rows.filter(r => r.recent !== null).sort((a,b) => b.recent - a.recent).concat(rows.filter(r => r.recent === null));
+  const f2 = v => v === null ? "–" : v.toFixed(2);
+  const table = `<div class="tablewrap"><table class="anat sq"><thead><tr><th>#</th><th>Shooter</th><th>Recent</th><th>Best</th><th>4 wk</th><th>Steady</th>${tgt ? "<th>Target</th>" : ""}</tr></thead><tbody>${ranked.map((r,i) => `<tr><td class="num">${r.recent === null ? "" : i+1}</td><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td><td class="num"><b>${f2(r.recent)}</b></td><td class="num">${f2(r.best)}</td>
+      <td class="num ${r.chg === null ? "" : r.chg >= 0 ? "okt" : "warnt"}">${r.chg === null ? "–" : (r.chg >= 0 ? "+" : "") + r.chg.toFixed(2)}</td><td class="num">${r.sd === null ? "–" : "±" + r.sd.toFixed(2)}</td>${tgt ? `<td>${r.recent === null ? "" : r.recent >= tgt ? `<span class="okt">✓</span>` : `<span class="warnt">${(tgt - r.recent).toFixed(2)} short</span>`}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
+  const load = `<div class="tablewrap"><table class="anat sq"><thead><tr><th>Shooter</th><th>7 days</th><th>28 days</th><th>Last</th></tr></thead><tbody>${rows.slice().sort((a,b) => (b.m4Shots - a.m4Shots)).map(r => `<tr><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td>
+      <td class="num">${r.w} / ${r.wShots}</td><td class="num">${r.m4} / ${r.m4Shots}</td><td class="num ${r.idle === null || r.idle >= 14 ? "warnt" : r.idle >= 7 ? "amber" : ""}">${r.lastD ? esc(dShort(r.lastD)) + (r.idle >= 7 ? `<br><small>${r.idle} days</small>` : "") : "never"}</td></tr>`).join("")}</tbody></table></div>`;
+  const idle7 = rows.filter(r => r.idle === null || r.idle >= 7).length;
+  return anaCard("Squad table", "average per shot", `<div class="row" style="flex-wrap:wrap;gap:8px"><select id="sqDisc" aria-label="Event">${discs.map(d => `<option value="${esc(d)}" ${d === dk ? "selected" : ""}>${esc(DISC[d]?.short || d)}</option>`).join("")}</select>
+      <label class="muted" style="font-size:13px;display:flex;align-items:center;gap:6px">Target <input id="sqTgt" inputmode="decimal" placeholder="e.g. 9.0" value="${tgt ?? ""}" style="width:80px"></label></div>${table}
+      <p class="anan">Recent = last 3 sessions. 4 wk = last 4 weeks against the 4 weeks before. Steady = spread of the last 5 session averages (lower is steadier). Grouping prac sessions left out.</p>`) +
+    anaCard("Training load", idle7 ? `${idle7} not shot in 7 days` : "all active", `${load}<p class="anan">Sessions / shots fired, sighters included. Amber = 7 days or more without a session, red = 14 or more.</p>`);
+}
+function wireSquadAnalysis(v){
+  const d = v.querySelector("#sqDisc"); if (d) d.onchange = () => { lsSet("rc-sq-disc", d.value); route(); };
+  const t = v.querySelector("#sqTgt"); if (t) t.onchange = () => { const x = parseFloat(t.value); lsSet("rc-sq-target-" + (d ? d.value : ""), Number.isFinite(x) && x > 0 && x <= 10.9 ? String(x) : null); route(); };
+}
+
 function whatsNewCard(){
   const seen = lsGet("rc-seen-ver");
   if (seen === APP_VERSION) return "";
