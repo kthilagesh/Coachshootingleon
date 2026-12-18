@@ -1,5 +1,5 @@
 // Range Card offline support: app files are cached so the app opens without signal.
-const CACHE = "rangecard-coach-v15";
+const CACHE = "rangecard-coach-v16";
 const SHELL = ["./", "index.html", "approvals.html", "manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -9,7 +9,7 @@ self.addEventListener("fetch", e => {
   if (r.mode === "navigate" || (u.origin === location.origin && u.pathname.endsWith(".html"))) {
     // newest app when online, cached copy when offline
     const key = u.pathname.endsWith("approvals.html") ? "approvals.html" : "index.html";
-    e.respondWith(fetch(r).then(res => { const c = res.clone(); caches.open(CACHE).then(x => x.put(key, c)); return res; }).catch(() => caches.match(key)));
+    e.respondWith(fetch(r, {cache: "no-cache"}).then(res => { const c = res.clone(); caches.open(CACHE).then(x => x.put(key, c)); return res; }).catch(() => caches.match(key)));
     return;
   }
   if (u.origin === location.origin || u.host.endsWith("fonts.googleapis.com") || u.host.endsWith("fonts.gstatic.com")) {
