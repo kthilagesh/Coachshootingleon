@@ -156,6 +156,10 @@ table.series tr.grand td{font-weight:700;background:var(--soft)}
 .wncard a.btn{display:inline-flex;align-items:center;padding:9px 14px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit;font-weight:600}
 .appv{font-weight:600;white-space:nowrap}.appv.ok{color:#15803d}.appv.old{color:#b45309}
 .appsum{font-size:13.5px;line-height:1.45;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);margin-bottom:8px}
+.ana.fold>summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:4px}.ana.fold>summary::-webkit-details-marker{display:none}
+.ana.fold>summary .row{flex-wrap:nowrap;align-items:center}.ana.fold:not([open])>summary .row .label{display:none}.ana.fold>summary .row .label{white-space:nowrap}
+.anachev{flex:none;font-size:22px;line-height:1;color:var(--p);transition:transform .15s;margin-left:6px}.ana.fold[open] .anachev{transform:rotate(90deg)}.ana.fold:not([open]){gap:0}
+.anahl{font-size:14px;color:var(--text,inherit);line-height:1.35}.ana.fold[open]>summary .anahl{display:none}
 .anahead{display:flex;align-items:baseline;gap:10px;margin:8px 2px -4px}.anahead h2{margin:0}
 .ana{gap:10px}.ana svg{width:100%;height:auto}.anan{margin:0;font-size:12.5px;color:var(--muted);line-height:1.4}
 .anal{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.4}.anal .pos{font-size:11px}
@@ -166,6 +170,12 @@ table.series tr.grand td{font-weight:700;background:var(--soft)}
 .zerow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.zerosvg{width:180px!important;flex:0 0 auto;background:var(--surface);border-radius:50%}
 .okt{color:var(--good);font-weight:600}.warnt{color:var(--crit)}.amber{color:var(--warn);font-weight:600}
 .linkbtn{background:none;border:0;padding:0;min-height:0;color:var(--p);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.drstage{border-radius:18px;background:var(--surface);border:1px solid var(--line);padding:18px 14px;text-align:center;display:flex;flex-direction:column;gap:6px}
+.drstage.dark{background:#0f1b45;color:#fff;border-color:#0f1b45}.drstage.rest{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}
+.drbig{font-family:var(--mono);font-size:64px;line-height:1;font-weight:600}.drsub{font-size:15px;opacity:.85}
+.drbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px}.drbtns button{min-height:96px;font-size:20px;font-weight:600;justify-content:center;flex-direction:column;gap:2px;border-radius:16px}
+.drbtns small{font-size:13px;font-weight:500;opacity:.8}.drok{background:#ecfdf5;border-color:#10b981;color:#065f46}.drbad{background:#fff1f2;border-color:#f43f5e;color:#9f1239}
+.drrate button{min-height:52px;font-size:20px}.drsum{display:flex;flex-direction:column;gap:6px;font-size:14px}
 .nextbar{display:flex;flex-direction:column;gap:3px;background:#ecfdf5;border:1px solid #86efac;border-radius:10px;padding:10px 12px;font-size:14px;color:#14532d}
 .srctag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);white-space:normal;line-height:1.3}
 .srctag svg{width:13px;height:13px}.srctag.screen{color:#0e7490;border-color:#67e8f9;background:#ecfeff}.srctag.card{color:#7c3aed;border-color:#c4b5fd;background:#f5f3ff}
@@ -480,11 +490,11 @@ function renderSquad(){
     return a.av >= APP_BUILD ? ` · <span class="appv ok">✓ App up to date</span>` : ` · <span class="appv old">Old app · last sent ${esc(fmtDate(new Date(a.at).toISOString().slice(0,10)))}</span>`; };
   const appStats = (() => { let up = 0, old = 0, none = 0; for (const sh of shooters) { const a = appOf(sh.id); if (!a) none++; else if (a.av >= APP_BUILD) up++; else old++; } return {up, old, none}; })();
   let rows = shooters.map(sh => {
-    const ss = sessionsFor(sh.id); const last = ss[0]; const lc = last ? calc(last) : null;
+    const ss = sessionsFor(sh.id); const last = ss.find(x => !noScore(x)); const lc = last ? calc(last) : null;
     const best = ss.reduce((m,s)=>{const c=calc(s); return c.avg!==null && (m===null || c.avg>m.avg) ? c : m;}, null);
     return `<button class="item" data-go="${esc(sh.id)}">
       <span class="name">${esc(shooterLabel(sh))}</span>
-      <span class="score">${lc ? `<b>${fmtNum(lc.total)}</b><span class="label">last · of ${lc.max}</span>` : `<span class="label">No sessions</span>`}</span>
+      <span class="score">${lc ? `<b>${fmtNum(lc.total)}</b><span class="label">last · of ${lc.max}</span>` : ss.length ? `<b>${ss.length}</b><span class="label">session${ss.length === 1 ? "" : "s"} · no score</span>` : `<span class="label">No sessions</span>`}</span>
       <span class="sub">${sh.approved ? "" : `<b style="color:var(--warn)">Awaiting approval</b> · `}${sh.serviceNo ? "ID " + esc(sh.serviceNo) : "No ID"} · ${ss.length} session${ss.length===1?"":"s"}${best ? ` · best avg <span class="num">${best.avg.toFixed(2)}</span>/shot` : ""}${MODE === "coach" ? appChip(sh.id) : ""}</span>
     </button>`;
   }).join("");
@@ -553,13 +563,13 @@ function renderShooter(id){
   const ss = recDisc ? all.filter(s => discKey(s) === recDisc) : [];
   const tab = MODE === "coach" ? "records" : uiTab;
   if (ss.length) useGeom(ss[0]);
-  const scored = ss.filter(s => !isGroup(s));
+  const scored = ss.filter(s => !noScore(s));
   const calcs = scored.map(calc);
   const PL = ss.length ? posOf(ss[0]) : POS;
   const posAvg = {}; for (const [k] of POS){ let t=0,n=0; calcs.forEach(c=>{ if(c.pos[k].shots){t+=c.pos[k].total;n+=c.pos[k].shots;} }); posAvg[k] = n ? t/n : null; }
   const best = calcs.reduce((m,c)=>c.avg!==null && (m===null||c.avg>m.avg)?c:m,null);
   const lastS = all[0], lastC = lastS ? calc(lastS) : null;
-  const totalOf = s => isGroup(s) ? (bestGroupCm([s]) ? bestGroupCm([s]).toFixed(1) + " cm" : "—") : fmtNum(calc(s).total);
+  const totalOf = s => isDry(s) ? dryN(s).n + " " + dryN(s).u : isGroup(s) ? (bestGroupCm([s]) ? bestGroupCm([s]).toFixed(1) + " cm" : "—") : fmtNum(calc(s).total);
 
   const head = `${MODE === "coach" ? `<div class="row"><button class="ghost" id="back">← Squad</button></div>` : ""}
     <div class="row" style="align-items:flex-end">
@@ -570,7 +580,7 @@ function renderShooter(id){
   const discSeg = discs.length > 1 ? `<div class="seg" id="discSeg" style="overflow-x:auto">${discs.map(k => `<button type="button" data-d="${k}" aria-pressed="${k===recDisc}" style="white-space:nowrap;padding:10px 8px">${DISC[k].short}</button>`).join("")}</div>` : "";
   const strip = `<div class="strip">
       <div><div class="label">Sessions</div><div class="v">${all.length}</div></div>
-      <div><div class="label">Last ${lastS && isGroup(lastS) ? "best group" : "total"}</div><div class="v">${lastS ? totalOf(lastS) : "—"}</div><div class="label">${lastS && !isGroup(lastS) ? "of " + lastC.max : ""}</div></div>
+      ${(() => { const L = all.find(x => !isDry(x)), LC = L ? calc(L) : null; return `<div><div class="label">Last ${L && isGroup(L) ? "best group" : "total"}</div><div class="v">${L ? totalOf(L) : "—"}</div><div class="label">${L && !isGroup(L) ? "of " + LC.max : ""}</div></div>`; })()}
       <div><div class="label">Best avg/shot</div><div class="v">${best ? best.avg.toFixed(2) : "—"}</div><div class="label">${recDisc ? esc(DISC[recDisc].short) : ""}</div></div>
     </div>`;
   const posCard = calcs.length ? `
@@ -598,7 +608,7 @@ function renderShooter(id){
     body = whatsNewCard() + strip + unsentBanner() + backupBanner() + fbCard() + videosCard() +
       (lastS ? `<div class="card" style="gap:10px">
           <div class="row"><h2>Last session</h2><span class="spacer"></span><span class="label">${esc(fmtDate(lastS.date))}</span></div>
-          <div class="row"><b style="flex:1;min-width:0">${esc(discLabel(lastS))} · ${esc(kindLabel(lastS.kind))}</b><span class="num" style="font-size:22px;font-weight:600">${totalOf(lastS)}${isGroup(lastS) ? "" : `<span class="muted" style="font-size:13px">/${lastC.max}</span>`}</span></div>
+          <div class="row"><b style="flex:1;min-width:0">${esc(discLabel(lastS))} · ${esc(kindLabel(lastS.kind))}</b><span class="num" style="font-size:22px;font-weight:600">${totalOf(lastS)}${noScore(lastS) ? "" : `<span class="muted" style="font-size:13px">/${lastC.max}</span>`}</span></div>
           ${rv && rv.action ? `<div class="remark"><div class="label">Next action</div>${esc(rv.action)}</div>` : ""}
           <div class="row"><button id="openLast">Open in Records</button><button data-resume="${esc(lastS.id)}">Continue entry</button>${unsent ? `<button class="primary" data-send="${esc(lastS.id)}">Submit to coach</button>` : `<span class="chip" style="color:var(--good);border-color:var(--good)">Sent</span>`}</div>
         </div>`
@@ -639,8 +649,9 @@ function renderShooter(id){
   wireBackup(); wireCsv();
   v.querySelectorAll("#discSeg button").forEach(b => b.onclick = () => { recDisc = b.dataset.d; patFilter = "all"; renderShooter(id); });
   v.querySelectorAll("[data-resume]").forEach(b => b.onclick = () => openFlowStep({sid: b.dataset.resume, step: 2}));
-  v.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => openSessionForm(state.sessions.find(s=>s.id===b.dataset.edit)));
+  v.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { const s = state.sessions.find(x => x.id === b.dataset.edit); if (isDry(s)) return openFlowStep({sid: s.id, step: 2}); openSessionForm(s); });
   v.querySelectorAll("[data-del]").forEach(b => b.onclick = () => askDeleteSession(b));
+  v.querySelectorAll("[data-dry]").forEach(b => b.onclick = () => openDryView(b.dataset.dry, b.dataset.pp));
   v.querySelectorAll("[data-plot]").forEach(b => b.onclick = () => openPlotter(b.dataset.plot, b.dataset.pp, b.dataset.ps !== undefined ? +b.dataset.ps : undefined));
   v.querySelectorAll("[data-mv]").forEach(sel => sel.onchange = () => { const [P, S] = sel.value.split(":"); moveAuto(sel.dataset.mv, sel.dataset.key, P, +S); });
   v.querySelectorAll("[data-send]").forEach(b => b.onclick = () => submitToCoach(b.dataset.send));
@@ -672,17 +683,17 @@ function sessionBlock(s, idx){
   const cond = [evOf(s) === "rapid" && s.timeLimit ? `Time limit ${s.timeLimit} s per series` : "", s.range, s.wind && "Wind "+s.wind, s.light && "Light "+s.light, s.temp && s.temp].filter(Boolean).join(" · ");
   return `<details class="sess" ${idx===0?"open":""}>
     <summary>
-      <span><b>${esc(fmtDate(s.date))}</b> <span class="chip">${esc(discLabel(s))}</span>${discKey(s) === "300-3p" && evOf(s) === "rapid" ? ` <span class="chip evchip rapid">Mil Rapid</span>` : ""} <span class="chip">${esc(kindLabel(s.kind))}</span>${sprOf(s)!==10 ? ` <span class="chip">${sprOf(s)}-shot series</span>` : ""}${MODE === "coach" ? (s.source?.kind === "shooter" ? ` <span class="chip srcchip">From shooter${s.source.verified ? " ✓" : ""}</span>` : "") : (s.sentAt && (s.updatedAt||0) <= s.sentAt + 5000 ? ` <span class="chip" style="color:var(--good);border-color:var(--good)">Sent</span>` : ` <span class="chip" style="color:var(--warn);border-color:var(--warn)">Not sent</span>`)}</span>
-      <span class="num" style="grid-row:1/3;align-self:center;text-align:right"><b style="font-size:20px">${isGroup(s) ? "—" : fmtNum(c.total)}</b><span class="muted">/${c.max}</span><br><span class="label">${c.x} inner 10s</span></span>
-      <span class="muted num" style="font-size:13px">${isGroup(s) && POS.some(([k]) => s.group?.[k]) ? "Group " + POS.filter(([k]) => s.group?.[k]).map(([k]) => `${k} ${s.group[k]} cm`).join(" · ") : posOf(s).map(([k]) => `${k} ${fmtNum(c.pos[k].total)}`).join(" · ")}${s.photos?.length ? ` · ${s.photos.length} photo${s.photos.length>1?"s":""}`:""}${s.links?.length ? ` · ${s.links.length} photo link${s.links.length>1?"s":""}`:""}</span>
+      <span><b>${esc(fmtDate(s.date))}</b> <span class="chip">${esc(discLabel(s))}</span>${discKey(s) === "300-3p" && evOf(s) === "rapid" ? ` <span class="chip evchip rapid">Mil Rapid</span>` : ""} <span class="chip">${esc(kindLabel(s.kind))}</span>${sprOf(s)!==10 && !isDry(s) ? ` <span class="chip">${sprOf(s)}-shot series</span>` : ""}${MODE === "coach" ? (s.source?.kind === "shooter" ? ` <span class="chip srcchip">From shooter${s.source.verified ? " ✓" : ""}</span>` : "") : (s.sentAt && (s.updatedAt||0) <= s.sentAt + 5000 ? ` <span class="chip" style="color:var(--good);border-color:var(--good)">Sent</span>` : ` <span class="chip" style="color:var(--warn);border-color:var(--warn)">Not sent</span>`)}</span>
+      <span class="num" style="grid-row:1/3;align-self:center;text-align:right"><b style="font-size:20px">${isDry(s) ? dryN(s).n : isGroup(s) ? "—" : fmtNum(c.total)}</b><span class="muted">${isDry(s) ? " " + dryN(s).u : "/" + c.max}</span>${isDry(s) ? "" : `<br><span class="label">${c.x} inner 10s</span>`}</span>
+      <span class="muted num" style="font-size:13px">${isDry(s) ? esc(callsOf(s).length ? dryLine(s).replace(/^[^·]*· /, "") : DRILLS.filter(D => drillsOf(s, D.k).length).map(D => D.name).join(" · ")) : isGroup(s) && POS.some(([k]) => s.group?.[k]) ? "Group " + POS.filter(([k]) => s.group?.[k]).map(([k]) => `${k} ${s.group[k]} cm`).join(" · ") : posOf(s).map(([k]) => `${k} ${fmtNum(c.pos[k].total)}`).join(" · ")}${s.photos?.length ? ` · ${s.photos.length} photo${s.photos.length>1?"s":""}`:""}${s.links?.length ? ` · ${s.links.length} photo link${s.links.length>1?"s":""}`:""}</span>
       ${s.photos?.length ? `<span class="mini">${s.photos.slice(0,6).map(p=>`<img src="${imgSrc(esc(p.id))}" alt="" loading="lazy">`).join("")}</span>` : ""}
     </summary>
     <div class="body">
-      <div class="grid-scroll"><table class="series"><thead><tr><th></th>${head}<th>TOTAL</th><th>X</th></tr></thead>
-        <tbody>${rows}<tr class="grand"><td colspan="${n+1}" style="text-align:right">GRAND TOTAL</td><td>${fmtNum(c.total)}</td><td>${c.x}</td></tr></tbody></table></div>
+      ${isDry(s) ? dryBlock(s) : `<div class="grid-scroll"><table class="series"><thead><tr><th></th>${head}<th>TOTAL</th><th>X</th></tr></thead>
+        <tbody>${rows}<tr class="grand"><td colspan="${n+1}" style="text-align:right">GRAND TOTAL</td><td>${fmtNum(c.total)}</td><td>${c.x}</td></tr></tbody></table></div>`}
       ${cond ? `<div class="muted" style="font-size:13px">${esc(cond)}</div>` : ""}
-      ${cardStrip(s)}
-      ${plotsBlock(s)}
+      ${isDry(s) ? "" : cardStrip(s)}
+      ${isDry(s) ? "" : plotsBlock(s)}
       ${photos ? `<div class="thumbs">${photos}</div>` : ""}
       ${s.bad?.length ? `<div class="msg err" style="font-size:13px">Not counted: ${s.bad.map(b => `${esc(POS.find(q=>q[0]===b.p)?.[1] || b.p)} series ${b.s+1} = ${esc(b.v)} is not a possible score`).join(" · ")}</div>` : ""}
       ${s.links?.length ? `<div style="font-size:14px;display:flex;flex-direction:column;gap:6px"><span class="label">Photos sent with the submit form</span>${s.links.map((l,k) => { const key = l.key || l.url, r = (s.linkRes||{})[key] || "";
@@ -1280,6 +1291,331 @@ const moa = mm => (mm/T300.moa).toFixed(1);
 const gsz = st => st ? Math.max(0, st.es - 2*T300.br) : 0;   // group size: inner edge to inner edge of the two farthest holes
 const cm = mm => (mm/10).toFixed(T300 && T300.step < 5 ? 2 : 1);
 const isGroup = s => (s?.kind||"") === "Grouping/zeroing";
+/* ---- Dry practice: shot calling ---- */
+const isDry = s => (s?.kind||"") === "Dry practice";
+const noScore = s => isGroup(s) || isDry(s);
+const callsOf = (s, P) => (s?.calls||[]).filter(c => !P || c.p === P);
+function clockOf(x, y){
+  if (Math.hypot(x, y) < T300.step*0.15) return "centre";
+  let h = Math.round(Math.atan2(x, y) / (Math.PI/6)); if (h <= 0) h += 12;
+  return h + " o'clock";
+}
+function callStats(cs){
+  const st = stats(cs); if (!st) return null;
+  const in10 = st.sc.filter(q => q.int >= 10).length, nc = cs.filter(c => c.nc).length;
+  return {...st, in10, nc, p10: in10/st.n, pnc: nc/st.n};
+}
+const pct = v => Math.round(v*100) + "%";
+function dryLine(s){
+  const cs = callsOf(s), nd = (s?.drills||[]).length, dd = nd ? `${nd} drill${nd === 1 ? "" : "s"}` : "";
+  if (!cs.length) return dd || "Nothing recorded yet";
+  useGeom(s); const st = callStats(cs);
+  return `${s.callsAll > cs.length ? `latest ${cs.length} of ${s.callsAll} calls` : `${cs.length} call${cs.length === 1 ? "" : "s"}`} · ${pct(st.p10)} in the 10${dd ? " · " + dd : ""}`;
+}
+function callTargetSvg(R, cs, opt = {}){
+  const lw = Math.max(T300.step*0.016, R/260), hr = Math.max(T300.br*0.8, R/70), fs = Math.max(Math.min(22, R/14)*0.8, Math.min(hr*1.8, R/12));
+  let g = "";
+  cs.forEach((c, i) => {
+    const col = c.nc ? "#f43f5e" : "#22d3ee", last = opt.live && i === cs.length-1;
+    g += `<circle cx="${c.x}" cy="${-c.y}" r="${hr}" fill="${last ? col : "rgba(0,0,0,.25)"}" stroke="${col}" stroke-width="${lw*3}"/>`;
+    if (opt.nums !== false) g += `<text x="${c.x + hr*1.3}" y="${-c.y - hr*1.1}" font-size="${fs}" fill="${col}" stroke="#000" stroke-width="${lw*2.2}" paint-order="stroke" font-family="IBM Plex Mono,monospace" font-weight="600">${i+1}</text>`;
+  });
+  if (cs.length > 1) { const m = stats(cs).mpi, c = R/28;
+    g += `<path d="M${m.x-c} ${-m.y}L${m.x+c} ${-m.y}M${m.x} ${-m.y-c}L${m.x} ${-m.y+c}" stroke="#facc15" stroke-width="${lw*4}" stroke-linecap="round"/>`; }
+  return targetSvg(R, []).replace(/Tap where each shot hit\./, "Shot calls: where the sights were when each shot broke.").replace("</svg>", g + "</svg>");
+}
+function dryBlock(s){   // a dry practice session: the calls of each position as target cards
+  useGeom(s);
+  const cards = posOf(s).map(([P, nm]) => {
+    const cs = callsOf(s, P); if (!cs.length) return "";
+    const st = callStats(cs), far = Math.max(...cs.map(q => Math.hypot(q.x, q.y)));
+    const Rz = Math.min(T300.black*1.08, Math.max(far*1.3, T300.step*3));
+    return `<button class="tcard" data-dry="${esc(s.id)}" data-pp="${esc(P)}" aria-label="${esc(nm)} shot calls">${callTargetSvg(Rz, cs, {nums:false})}
+      <span class="tc-l"><span class="pos ${esc(P)}">${esc(P)}</span>${cs.length} calls</span>
+      <span class="tc-s"><b>${pct(st.p10)}</b> in the 10${st.n > 1 ? `<br>group ${cm(st.es)} cm` : ""}${st.nc ? `<br><span style="color:#f43f5e">${st.nc} not clean</span>` : ""}</span></button>`;
+  }).join("");
+  const dl = (s.drills||[]).length ? `<div class="drsum"><div class="label">Drills</div>${DRILLS.map(D => drillsOf(s, D.k).map(d => `<div><span class="pos ${esc(d.p)}">${esc(d.p)}</span> <b>${esc(D.name)}</b> · ${esc(drillSum(d))}</div>`).join("")).join("")}</div>` : "";
+  if (!cards) return dl || `<div class="notice">Nothing recorded yet. Tap <b>Continue entry</b> to call shots or run a drill.</div>`;
+  return dl + `<div class="tstripw"><div class="label">Shot calls · <span style="color:#22d3ee">●</span> clean · <span style="color:#f43f5e">●</span> not clean · <span style="color:#facc15">+</span> centre of calls</div><div class="tstrip">${cards}</div></div>`;
+}
+
+/* Dry practice: call every shot with a tap */
+function flowDryCalls(ctx){
+  let s = state.sessions.find(x => x.id === ctx.sid); if (!s) return;
+  useGeom(s);
+  const PL = posOf(s);
+  let P = ctx.P && PL.some(q => q[0] === ctx.P) ? ctx.P : PL[0][0], R = T300.zooms[1][0], undo = [], chain = Promise.resolve();
+  let calls = (s.calls||[]).map(c => ({...c}));
+  const p = flowSheet(`<div id="fdBody" style="display:flex;flex-direction:column;gap:12px"></div>`);
+  p.classList.add("wide");
+  const $p = q => p.querySelector(q);
+  const persist = () => { const snap = calls.map(c => ({...c}));
+    chain = chain.then(() => state.db.collection("sessions").doc(ctx.sid).update({calls: snap, updatedAt: Date.now()}))
+      .catch(e => { const m = $p("#fdMsg"); if (m) m.textContent = "Couldn't save: " + (e.message || e); }); };
+  const draw = () => {
+    const cs = calls.filter(c => c.p === P), st = callStats(cs), last = cs[cs.length-1];
+    const sc = last ? shotScore(Math.hypot(last.x, last.y)) : null;
+    $p("#fdBody").innerHTML = `
+      <div class="row"><button type="button" class="ghost" id="fdBack">‹ Drills</button></div>
+      <div><h2>Call shots</h2><div class="label">${esc(discOf(s).short)} · dry practice · call every shot</div></div>
+      ${PL.length > 1 ? `<div class="posstrip" style="--n:${PL.length}">${PL.map(([k,nm,col]) => `<button type="button" data-pos="${k}" aria-pressed="${k===P}"><span style="color:var(${col});font-weight:600">${nm}</span><small class="num">${calls.filter(c => c.p === k).length}</small></button>`).join("")}</div>` : ""}
+      <div class="hint">${cs.length ? "Dry fire, hold your follow-through, then tap where the sights were when the shot broke." : "<b>How to call:</b> dry fire and hold your follow-through. Remember where the sights were at the moment the shot broke, then tap that spot on the target. One tap for every shot."}</div>
+      <div class="livebar"><div><div class="label">Calls</div><div class="v">${cs.length}</div></div>
+        <div><div class="label">In the 10</div><div class="v">${st ? pct(st.p10) : "–"}</div></div>
+        <div><div class="label">Call group</div><div class="v">${st && st.n > 1 ? cm(st.es) : "–"}<small> cm</small></div></div></div>
+      <div class="lastshot">${last ? `Call ${cs.length}: <b>${sc.int}</b> · ${clockOf(last.x, last.y)}${last.nc ? ` · <b style="color:#f43f5e">not clean</b>` : ""}` : "Tap the target to call your first shot."}</div>
+      <div class="row"><span class="label">${st && st.n > 1 ? `Centre of calls: <b>${esc(mpiText(st.mpi))}</b>` : ""}</span><span class="spacer"></span>
+        <div class="seg" id="fdZoom" style="flex:0 1 auto">${T300.zooms.map(([r,l]) => `<button type="button" data-r="${r}" aria-pressed="${r===R}">${l}</button>`).join("")}</div></div>
+      <div class="tgtwrap" id="tgtWrap">${callTargetSvg(R, cs, {live:true})}</div>
+      <div class="plotfoot"><span class="msg" id="fdMsg"></span>
+        <div class="row"><button type="button" id="fdUndo" ${undo.length ? "" : "disabled"}>Undo</button>
+          <button type="button" id="fdNc" aria-pressed="${!!last?.nc}" ${last ? "" : "disabled"} title="Mark the last call as a shot that did not break cleanly">${last?.nc ? "✓ Not clean" : "Not clean"}</button>
+          <span class="spacer"></span><button type="button" class="primary" id="fdDone">Finish ›</button></div></div>`;
+    p.querySelectorAll("[data-pos]").forEach(b => b.onclick = () => { P = b.dataset.pos; draw(); });
+    p.querySelectorAll("#fdZoom button").forEach(b => b.onclick = () => { R = +b.dataset.r; draw(); });
+    $p("#fdUndo").onclick = () => { if (!undo.length) return; calls = JSON.parse(undo.pop()); persist(); draw(); };
+    $p("#fdNc").onclick = () => { const mine = calls.filter(c => c.p === P), l = mine[mine.length-1]; if (!l) return;
+      undo.push(JSON.stringify(calls)); if (l.nc) delete l.nc; else l.nc = 1; persist(); draw(); };
+    $p("#fdDone").onclick = async () => { try { await chain; } catch(e){} $("#sheetRoot").innerHTML = ""; openFlowStep({sid:ctx.sid, step:5}); };
+    $p("#fdBack").onclick = async () => { try { await chain; } catch(e){} $("#sheetRoot").innerHTML = ""; flowDry(ctx); };
+    const svg = $p("#tgt");
+    const toMm = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return {x:q.x, y:-q.y}; };
+    let down = null;
+    svg.addEventListener("pointerdown", e => { if (e.button > 0) return; down = {x: e.clientX, y: e.clientY}; });
+    svg.addEventListener("pointerup", e => {
+      const d0 = down; down = null; if (!d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 10) return;   // a scroll, not a tap
+      if (calls.filter(c => c.p === P).length >= 200) { $p("#fdMsg").textContent = "Up to 200 calls per position."; return; }
+      const m = toMm(e.clientX, e.clientY);
+      undo.push(JSON.stringify(calls)); calls.push({p: P, x: Math.round(m.x*10)/10, y: Math.round(m.y*10)/10, t: Date.now()});
+      try { navigator.vibrate && navigator.vibrate(12); } catch(_){}
+      persist(); draw();
+    });
+    svg.addEventListener("pointercancel", () => { down = null; });
+  };
+  draw();
+}
+/* ---- Dry practice drills ---- */
+const DRILLS = [
+  {k:"npa", name:"NPA check", sub:"Eyes closed, open, tap where the sights are",
+   how:"Build your position and aim at the centre. Tap <b>Start check</b>: on the beep, close your eyes and relax for a few seconds. On the double beep, open your eyes and tap the target where the sights are now. Repeat 5 to 10 times. If the sights keep moving the same way, move your body (not the sights) until they stay on the centre."},
+  {k:"hold", name:"Holding", sub:"Timed holds with rest, rate each hold",
+   how:"Choose the hold time, number of holds and rest. Tap <b>Start</b>: hold the aim on the beep until the double beep, without firing. During the rest, rate how steady the hold was. Start with short holds and make them longer as you get stronger."},
+  {k:"wall", name:"Blank wall · dot · target", sub:"Sight alignment, then hold, then shot delivery",
+   how:"<b>Blank wall:</b> aim at a plain wall or white paper, with no target. Think only of the sight picture and a smooth trigger. <b>Dot:</b> aim at a small dot to train the hold. <b>Target:</b> full shot process on a reduced target. After every dry shot, tap <b>Clean</b> or <b>Not clean</b>."},
+  {k:"count", name:"Countdown trigger", sub:"The shot breaks by the count of one",
+   how:"Aim, then tap <b>Start</b>. The phone counts down. As the numbers fall, increase the pressure on the trigger. The shot should break by the count of one. If it has not, lower the rifle and rest for 20 seconds before the next one. After each try, tap the result."},
+  {k:"balance", name:"Eyes-closed balance", sub:"Fire only when the balance feels stable",
+   how:"Build the position (best in standing), aim, then close your eyes. Feel your balance. Fire only when everything feels stable. If it does not, put the rifle down and start again. Tap the result after every try."},
+  {k:"build", name:"Position build", sub:"Build, hold, take down: timed",
+   how:"Start from rest. Tap <b>Start build</b> and build your full position. Tap <b>Position ready</b> when you are on aim. Hold until the double beep, then take the position down. Repeat. The phone keeps your build times, so faster and steadier builds show up over time."}
+];
+const DRILL_SET = {npa:{eyes:5}, hold:{sec:20, reps:5, rest:30}, wall:{stage:"blank"}, count:{from:5}, balance:{}, build:{hold:10}};
+const WALL_ST = {blank:"Blank wall", dot:"Dot", target:"Target"};
+const drillsOf = (s, k, P) => (s?.drills||[]).filter(d => (!k || d.k === k) && (!P || d.p === P));
+const avgOf = a => a.length ? a.reduce((x,y) => x+y, 0)/a.length : null;
+function dryN(s){ const c = callsOf(s).length; if (c || !(s?.drills||[]).length) return {n:c, u: c === 1 ? "call" : "calls"}; const d = s.drills.length; return {n:d, u: d === 1 ? "drill" : "drills"}; }
+function drillSum(d){
+  if (d.k === "npa") { const st = stats(d.pts||[]); return st ? `${st.n} check${st.n === 1 ? "" : "s"} · drift ${mpiText(st.mpi)}` : "no checks yet"; }
+  if (d.k === "hold") { const r = (d.r||[]).filter(v => v > 0); return `${d.done||0} × ${d.sec >= 60 ? d.sec/60 + " min" : d.sec + " s"} hold${(d.done||0) === 1 ? "" : "s"}${r.length ? ` · steadiness ${avgOf(r).toFixed(1)}/5` : ""}`; }
+  if (d.k === "wall") return `${WALL_ST[d.stage] || "Blank wall"} · ${d.n||0} shot${(d.n||0) === 1 ? "" : "s"}${d.nc ? ` · ${d.nc} not clean` : ""}`;
+  if (d.k === "count") return `${d.ok||0} broke by one · ${d.down||0} put down`;
+  if (d.k === "balance") return `${d.ok||0} fired · ${d.down||0} put down`;
+  if (d.k === "build") { const t = d.t||[]; return t.length ? `${t.length} build${t.length === 1 ? "" : "s"} · average ${avgOf(t).toFixed(1)} s` : "no builds yet"; }
+  return "";
+}
+let AUD = null, VOICE = true, WAKE = null;   // VOICE is read from storage when a drill opens
+function beep(f = 880, ms = 160, n = 1){
+  try { AUD = AUD || new (window.AudioContext || window.webkitAudioContext)(); if (AUD.state === "suspended") AUD.resume();
+    for (let i = 0; i < n; i++) { const o = AUD.createOscillator(), g = AUD.createGain(), t = AUD.currentTime + i*(ms/1000 + 0.09);
+      o.frequency.value = f; o.connect(g); g.connect(AUD.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + ms/1000);
+      o.start(t); o.stop(t + ms/1000 + 0.03); } } catch(e){}
+  try { navigator.vibrate && navigator.vibrate(n > 1 ? [90,70,90] : 90); } catch(e){}
+}
+function say(t){ if (!VOICE) return; try { const u = new SpeechSynthesisUtterance(t); u.lang = "en-IN"; u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(e){} }
+async function keepAwake(on){ try { if (on && navigator.wakeLock && !WAKE) { WAKE = await navigator.wakeLock.request("screen"); WAKE.addEventListener?.("release", () => { WAKE = null; }); } else if (!on && WAKE) { await WAKE.release(); WAKE = null; } } catch(e){} }
+
+/* Step 2 for Dry practice: the drill menu */
+function flowDry(ctx){
+  let s = state.sessions.find(x => x.id === ctx.sid); if (!s) return;
+  useGeom(s);
+  const PL = posOf(s);
+  const p = flowSheet(`
+    <div class="row"><div style="flex:1;min-width:0"><h2>Dry practice</h2><div class="label">${esc(discOf(s).short)} · choose a drill · step 2 of 3</div></div></div>
+    <div class="notice" style="font-size:14px"><b>Safety:</b> rifle unloaded, no ammunition in the room, a safe direction to point.<br><span class="muted">Drills use beeps and a voice: turn the volume up (on iPhone, switch off silent mode).</span></div>
+    <div class="list drlist">
+      <button type="button" class="item" data-dk="calls"><span class="name">Call shots</span><span class="score"><b>${callsOf(s).length}</b><span class="label">calls</span></span>
+        <span class="sub">Tap where the sights were when each shot broke${PL.length > 1 ? " · " + PL.map(([k]) => `${k} ${callsOf(s, k).length}`).join(" · ") : ""}</span></button>
+      ${DRILLS.map(D => { const ds = drillsOf(s, D.k); return `<button type="button" class="item" data-dk="${D.k}"><span class="name">${esc(D.name)}</span>
+        <span class="score">${ds.length ? `<b>✓</b><span class="label">${ds.length} run${ds.length === 1 ? "" : "s"}</span>` : `<span class="label">›</span>`}</span>
+        <span class="sub">${ds.length ? ds.map(d => `<span class="pos ${esc(d.p)}">${esc(d.p)}</span> ${esc(drillSum(d))}`).join("<br>") : esc(D.sub)}</span></button>`; }).join("")}
+    </div>
+    <button type="button" class="primary big" id="fdFin">Finish ›</button>`);
+  p.querySelectorAll("[data-dk]").forEach(b => b.onclick = () => { $("#sheetRoot").innerHTML = ""; const k = b.dataset.dk;
+    flowResume = null; if (k === "calls") flowDryCalls({...ctx}); else openDrill({...ctx}, k); });
+  p.querySelector("#fdFin").onclick = () => { $("#sheetRoot").innerHTML = ""; openFlowStep({sid: ctx.sid, step: 5}); };
+}
+
+/* one drill, run with the phone's timer, beeps and voice */
+function openDrill(ctx, k){
+  let s = state.sessions.find(x => x.id === ctx.sid); if (!s) return;
+  useGeom(s); VOICE = lsGet("rc-voice") !== "0";
+  const D = DRILLS.find(d => d.k === k), PL = posOf(s);
+  let P = ctx.P && PL.some(q => q[0] === ctx.P) ? ctx.P : (k === "balance" && PL.some(q => q[0] === "S") ? "S" : PL[0][0]);
+  let set = {...DRILL_SET[k]}; try { Object.assign(set, JSON.parse(lsGet("rc-drill-" + k) || "{}")); } catch(e){}
+  let e = null, phase = "idle", left = 0, t0 = 0, tick = null, rep = 0, chain = Promise.resolve(), R = T300.zooms[1][0], byP = {};
+  const fresh = () => ({id: uid(), k, p: P, at: Date.now(), ...(k === "npa" ? {pts: [], eyes: set.eyes} : k === "hold" ? {sec: set.sec, reps: set.reps, rest: set.rest, done: 0, r: []} : k === "wall" ? {stage: set.stage, n: 0, nc: 0} : k === "count" ? {from: set.from, ok: 0, down: 0} : k === "balance" ? {ok: 0, down: 0} : {hold: set.hold, t: []})});
+  e = fresh();
+  const has = () => (e.pts||[]).length || e.done || e.n || e.ok || e.down || (e.t||[]).length;
+  const save = () => { if (!has()) return; const snap = JSON.parse(JSON.stringify(e));
+    chain = chain.then(async () => { const cur = state.sessions.find(x => x.id === ctx.sid); if (!cur) return;
+      const list = (cur.drills||[]).filter(x => x.id !== snap.id); list.push(snap);
+      await state.db.collection("sessions").doc(ctx.sid).update({drills: list, updatedAt: Date.now()}); })
+      .catch(er => { const m = p.querySelector("#drMsg"); if (m) m.textContent = "Couldn't save: " + (er.message || er); }); };
+  const stop = () => { clearInterval(tick); tick = null; try { speechSynthesis.cancel(); } catch(_){} };
+  const alive = () => { if (p.isConnected) return true; stop(); keepAwake(false); return false; };   // the sheet was closed some other way
+  const p = flowSheet(`<div id="drBody" style="display:flex;flex-direction:column;gap:12px"></div>`);
+  p.classList.add("wide");
+  const $p = q => p.querySelector(q);
+  const leave = async () => { stop(); keepAwake(false); try { await chain; } catch(_){} $("#sheetRoot").innerHTML = ""; flowDry(ctx); };
+  const seg = (id, key, opts, fmt) => `<div class="seg drseg" id="${id}">${opts.map(v => `<button type="button" data-v="${v}" aria-pressed="${set[key] == v}" ${phase !== "idle" ? "disabled" : ""}>${fmt ? fmt(v) : v}</button>`).join("")}</div>`;
+  const settings = () => k === "npa" ? `<div class="flabel">Eyes closed</div>${seg("sEyes","eyes",[4,5,6,8], v => v + " s")}`
+    : k === "hold" ? `<div class="flabel">Hold</div>${seg("sSec","sec",[10,20,30,45,60,300], v => v >= 60 ? v/60 + " min" : v + " s")}<div class="flabel">Holds</div>${seg("sReps","reps",[3,5,10])}<div class="flabel">Rest</div>${seg("sRest","rest",[15,30,60], v => v + " s")}`
+    : k === "wall" ? `<div class="flabel">Stage</div>${seg("sStage","stage",["blank","dot","target"], v => WALL_ST[v])}`
+    : k === "count" ? `<div class="flabel">Count down from</div>${seg("sFrom","from",[4,5,6])}`
+    : k === "build" ? `<div class="flabel">Hold after the build</div>${seg("sHold","hold",[10,20,30], v => v + " s")}` : "";
+  const big = (t, sub, cls = "") => `<div class="drstage ${cls}"><div class="drbig">${t}</div>${sub ? `<div class="drsub">${sub}</div>` : ""}</div>`;
+  const npaSvg = () => { const pts = e.pts||[]; let svg = callTargetSvg(R, pts.map(q => ({...q})), {live: phase === "tap"}); return svg.replace(/#22d3ee/g, "#facc15"); };
+  const body = () => {
+    let stage = "", ctrl = "";
+    if (k === "npa") {
+      stage = phase === "closed" ? big(left, "Eyes closed · relax", "dark") : phase === "tap" ? big("Open", "Tap where the sights are now") : big((e.pts||[]).length ? `${e.pts.length}` : "Ready", (e.pts||[]).length ? `check${e.pts.length === 1 ? "" : "s"} · drift ${esc(mpiText(stats(e.pts).mpi))}` : "Aim at the centre, then start");
+      ctrl = `<div class="row"><span class="spacer"></span><div class="seg" id="drZoom" style="flex:0 1 auto">${T300.zooms.map(([r,l]) => `<button type="button" data-r="${r}" aria-pressed="${r===R}">${l}</button>`).join("")}</div></div>
+        <div class="tgtwrap" id="tgtWrap">${npaSvg()}</div>
+        <div class="row"><button type="button" id="drUndo" ${(e.pts||[]).length && phase === "idle" ? "" : "disabled"}>Undo</button><span class="spacer"></span><button type="button" class="primary big" id="drGo" ${phase === "idle" ? "" : "disabled"}>${(e.pts||[]).length ? "Next check" : "Start check"}</button></div>`;
+    } else if (k === "hold") {
+      const lbl = v => v >= 60 ? v/60 + " min" : v + " s";
+      stage = phase === "hold" ? big(fmtClock(left), `Hold ${rep} of ${e.reps} · keep the aim, do not fire`, "dark")
+        : phase === "rest" ? big(fmtClock(left), `Rest · rate hold ${rep}`, "rest")
+        : phase === "done" ? big("✓", `${e.done} × ${lbl(e.sec)} holds done`) : big(lbl(set.sec), `${set.reps} holds · ${set.rest} s rest`);
+      ctrl = (phase === "rest" || phase === "done") && rep ? `<div class="flabel">How steady was hold ${rep}?</div><div class="seg drrate">${[1,2,3,4,5].map(v => `<button type="button" data-rate="${v}" aria-pressed="${e.r[rep-1] === v}">${v}</button>`).join("")}</div><div class="label" style="text-transform:none;letter-spacing:0">1 = a lot of movement · 5 = very steady</div>` : "";
+      ctrl += phase === "idle" || phase === "done" ? `<button type="button" class="primary big" id="drGo">${phase === "done" ? "Again" : "Start"}</button>` : `<button type="button" class="ghost" id="drStop" style="justify-content:center">Stop</button>`;
+    } else if (k === "wall") {
+      stage = big(e.n || 0, `${WALL_ST[e.stage]} · dry shots${e.nc ? ` · ${e.nc} not clean` : ""}`);
+      ctrl = `<div class="drbtns"><button type="button" class="drok" id="drOk">Clean ✓</button><button type="button" class="drbad" id="drBad">Not clean ✗</button></div>
+        <button type="button" id="drUndo" ${e.n ? "" : "disabled"} style="justify-content:center">Undo</button>`;
+    } else if (k === "count") {
+      stage = phase === "count" ? big(left, "Squeeze… the shot breaks by one", "dark") : phase === "ask" ? big("?", "Did the shot break by the count of one?")
+        : phase === "pause" ? big(fmtClock(left), "Rifle down · rest", "rest") : big(`${e.ok||0} / ${(e.ok||0) + (e.down||0)}`, (e.ok||0) + (e.down||0) ? "broke by the count of one" : "Aim, then start");
+      ctrl = phase === "ask" ? `<div class="drbtns"><button type="button" class="drok" id="drOk">Broke ✓</button><button type="button" class="drbad" id="drBad">Put down ✗</button></div>`
+        : phase === "idle" ? `<button type="button" class="primary big" id="drGo">Start</button>` : `<button type="button" class="ghost" id="drStop" style="justify-content:center">Stop</button>`;
+    } else if (k === "balance") {
+      stage = big(`${e.ok||0} / ${(e.ok||0) + (e.down||0)}`, "fired with stable balance");
+      ctrl = `<div class="drbtns"><button type="button" class="drok" id="drOk">Fired ✓<small>balance stable</small></button><button type="button" class="drbad" id="drBad">Put down ✗<small>not stable</small></button></div>
+        <button type="button" id="drUndo" ${(e.ok||0) + (e.down||0) ? "" : "disabled"} style="justify-content:center">Undo</button>`;
+    } else if (k === "build") {
+      const t = e.t||[];
+      stage = phase === "build" ? big(((Date.now() - t0)/1000).toFixed(1), "Building… tap Position ready when on aim", "dark")
+        : phase === "hold" ? big(left, "Hold on aim", "dark") : big(t.length ? t[t.length-1].toFixed(1) + " s" : "Ready", t.length ? `last build · average ${avgOf(t).toFixed(1)} s · best ${Math.min(...t).toFixed(1)} s` : "Start from rest");
+      ctrl = phase === "build" ? `<button type="button" class="primary big" id="drReady">Position ready</button>`
+        : phase === "hold" ? `<button type="button" class="ghost" id="drStop" style="justify-content:center">Stop</button>` : `<button type="button" class="primary big" id="drGo">Start build</button>`;
+    }
+    return {stage, ctrl};
+  };
+  const draw = () => {
+    const {stage, ctrl} = body(), busy = phase !== "idle" && phase !== "done";
+    $p("#drBody").innerHTML = `
+      <div class="row"><button type="button" class="ghost" id="drBack" ${busy ? "disabled" : ""}>‹ Drills</button><span class="spacer"></span>
+        <button type="button" class="ghost" id="drVoice" aria-pressed="${VOICE}">${VOICE ? "Voice on" : "Voice off"}</button></div>
+      <div><h2>${esc(D.name)}</h2><div class="label">${esc(discOf(s).short)} · dry practice</div></div>
+      ${PL.length > 1 ? `<div class="posstrip" style="--n:${PL.length}">${PL.map(([q,nm,col]) => `<button type="button" data-pos="${q}" aria-pressed="${q===P}" ${busy ? "disabled" : ""}><span style="color:var(${col});font-weight:600">${nm}</span><small class="num">${drillsOf(state.sessions.find(x => x.id === ctx.sid), k, q).length}</small></button>`).join("")}</div>` : ""}
+      <details class="more" ${drillsOf(s, k).length || has() ? "" : "open"}><summary>How to do it</summary><div class="hint">${D.how}</div></details>
+      ${settings()}
+      ${stage}
+      ${ctrl}
+      <div class="msg" id="drMsg" aria-live="polite"></div>`;
+    p.querySelectorAll("[data-pos]").forEach(b => b.onclick = () => { if (has()) byP[P] = e; P = b.dataset.pos; e = byP[P] || fresh(); phase = "idle"; rep = 0; draw(); });
+    $p("#drBack").onclick = leave;
+    $p("#drVoice").onclick = () => { VOICE = !VOICE; lsSet("rc-voice", VOICE ? null : "0"); if (VOICE) say("Voice on"); draw(); };
+    p.querySelectorAll(".drseg").forEach(g => g.querySelectorAll("button").forEach(b => b.onclick = () => {
+      const key = {sEyes:"eyes", sSec:"sec", sReps:"reps", sRest:"rest", sStage:"stage", sFrom:"from", sHold:"hold"}[g.id], v = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v;
+      set[key] = v; lsSet("rc-drill-" + k, JSON.stringify(set)); if (has()) { e = fresh(); delete byP[P]; } else Object.assign(e, fresh(), {id: e.id}); draw(); }));
+    const on = (id, f) => { const b = $p(id); if (b) b.onclick = f; };
+    if (k === "npa") {
+      p.querySelectorAll("#drZoom button").forEach(b => b.onclick = () => { R = +b.dataset.r; draw(); });
+      on("#drGo", () => { keepAwake(true); phase = "closed"; left = set.eyes; beep(660); say("Close your eyes"); draw();
+        tick = setInterval(() => { if (!alive()) return; left--; if (left > 0) { const b = $p(".drbig"); if (b) b.textContent = left; return; }
+          stop(); phase = "tap"; beep(990, 150, 2); say("Open. Tap where the sights are."); draw(); }, 1000); });
+      on("#drUndo", () => { e.pts.pop(); save(); draw(); });
+      const svg = $p("#tgt"); if (svg) { let down = null;
+        const toMm = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return {x:q.x, y:-q.y}; };
+        svg.addEventListener("pointerdown", ev => { down = {x: ev.clientX, y: ev.clientY}; });
+        svg.addEventListener("pointerup", ev => { const d0 = down; down = null; if (phase !== "tap" || !d0 || Math.hypot(ev.clientX - d0.x, ev.clientY - d0.y) > 10) return;
+          const m = toMm(ev.clientX, ev.clientY); e.pts.push({x: Math.round(m.x*10)/10, y: Math.round(m.y*10)/10}); phase = "idle"; beep(1200, 60); save(); draw(); }); }
+    }
+    if (k === "hold") {
+      const restPhase = () => { phase = "rest"; left = e.rest; beep(990, 150, 2); say(rep < e.reps ? "Down. Rest." : "Down. Last hold done."); draw();
+        if (rep >= e.reps) { stop(); phase = "done"; keepAwake(false); draw(); return; }
+        tick = setInterval(() => { if (!alive()) return; left--; const b = $p(".drbig"); if (left > 0) { if (b) b.textContent = fmtClock(left); if (left <= 3) beep(700, 80); return; } stop(); holdPhase(); }, 1000); };
+      const holdPhase = () => { rep++; phase = "hold"; left = e.sec; beep(880); say("Hold"); draw();
+        tick = setInterval(() => { if (!alive()) return; left--; const b = $p(".drbig"); if (left > 0) { if (b) b.textContent = fmtClock(left); return; } stop(); e.done = rep; save(); restPhase(); }, 1000); };
+      on("#drGo", () => { if (phase === "done") { e = fresh(); rep = 0; } keepAwake(true); holdPhase(); });
+      on("#drStop", () => { stop(); phase = rep ? "done" : "idle"; e.done = Math.max(e.done||0, phase === "done" ? rep - 1 : 0); save(); keepAwake(false); draw(); });
+      p.querySelectorAll("[data-rate]").forEach(b => b.onclick = () => { e.r[rep-1] = +b.dataset.rate; save(); p.querySelectorAll("[data-rate]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+    }
+    if (k === "wall") {
+      on("#drOk", () => { e.n++; e.last = (e.last||[]).concat(0).slice(-50); beep(1200, 50); save(); draw(); });
+      on("#drBad", () => { e.n++; e.nc++; e.last = (e.last||[]).concat(1).slice(-50); beep(500, 90); save(); draw(); });
+      on("#drUndo", () => { const l = (e.last||[]).pop(); if (l === undefined) return; e.n--; if (l) e.nc--; save(); draw(); });
+    }
+    if (k === "count") {
+      on("#drGo", () => { keepAwake(true); phase = "count"; left = e.from; beep(600 + 60*(6-left), 120); say(String(left)); draw();
+        tick = setInterval(() => { if (!alive()) return; left--; const b = $p(".drbig"); if (left > 0) { if (b) b.textContent = left; beep(600 + 60*(6-left), 120); say(String(left)); return; }
+          stop(); phase = "ask"; beep(1000, 200); draw(); }, 1000); });
+      on("#drOk", () => { e.ok++; phase = "idle"; save(); draw(); });
+      on("#drBad", () => { e.down++; save(); phase = "pause"; left = 20; say("Rifle down. Rest."); draw();
+        tick = setInterval(() => { if (!alive()) return; left--; const b = $p(".drbig"); if (left > 0) { if (b) b.textContent = fmtClock(left); return; } stop(); phase = "idle"; beep(880, 120, 2); say("Ready"); draw(); }, 1000); });
+      on("#drStop", () => { stop(); phase = "idle"; draw(); });
+    }
+    if (k === "balance") {
+      on("#drOk", () => { e.ok++; e.last = (e.last||[]).concat(0).slice(-50); beep(1200, 50); save(); draw(); });
+      on("#drBad", () => { e.down++; e.last = (e.last||[]).concat(1).slice(-50); beep(500, 90); save(); draw(); });
+      on("#drUndo", () => { const l = (e.last||[]).pop(); if (l === undefined) return; if (l) e.down--; else e.ok--; save(); draw(); });
+    }
+    if (k === "build") {
+      on("#drGo", () => { keepAwake(true); phase = "build"; t0 = Date.now(); beep(880); say("Build"); draw();
+        tick = setInterval(() => { if (!alive()) return; const b = $p(".drbig"); if (b) b.textContent = ((Date.now() - t0)/1000).toFixed(1); }, 100); });
+      on("#drReady", () => { stop(); e.t.push(Math.round((Date.now() - t0)/100)/10); save(); phase = "hold"; left = e.hold; beep(1000, 80); draw();
+        tick = setInterval(() => { if (!alive()) return; left--; const b = $p(".drbig"); if (left > 0) { if (b) b.textContent = left; return; } stop(); phase = "idle"; beep(990, 150, 2); say("Take down"); draw(); }, 1000); });
+      on("#drStop", () => { stop(); phase = "idle"; draw(); });
+    }
+  };
+  draw();
+}
+const fmtClock = v => v >= 60 ? `${Math.floor(v/60)}:${String(v%60).padStart(2,"0")}` : String(v);
+
+function openDryView(sid, P){   // a called position, larger, from Records
+  const s = state.sessions.find(x => x.id === sid); if (!s) return;
+  useGeom(s); const cs = callsOf(s, P), st = callStats(cs); if (!st) return;
+  const nm = POS.find(q => q[0] === P)?.[1] || P;
+  const far = Math.max(...cs.map(q => Math.hypot(q.x, q.y))), Rz = Math.min(T300.black*1.08, Math.max(far*1.3, T300.step*3.5));
+  const gaps = cs.map((c,i) => i && c.t && cs[i-1].t ? (c.t - cs[i-1].t)/1000 : null).filter(v => v !== null && v > 2 && v < 600);
+  const pace = gaps.length ? gaps.reduce((a,b) => a+b, 0)/gaps.length : null;
+  const p = sheet(`<div class="row"><h2>${esc(nm)} · shot calls</h2><span class="spacer"></span><button class="ghost" id="dvx">Close</button></div>
+    <div class="muted" style="font-size:13px;margin-top:-8px">${esc(shooterLabel(shooterById(s.shooterId)))} · ${esc(fmtDate(s.date))} · dry practice</div>
+    <div class="tgtwrap">${callTargetSvg(Rz, cs)}</div>
+    <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div><div class="label">Calls</div><div class="v">${st.n}</div></div>
+      <div><div class="label">In the 10</div><div class="v">${pct(st.p10)}</div></div>
+      <div><div class="label">Not clean</div><div class="v">${st.nc}</div></div></div>
+    <dl class="kv"><dt>Centre of calls</dt><dd>${esc(mpiText(st.mpi))}</dd>
+      ${st.n > 1 ? `<dt>Call group</dt><dd>${cm(st.es)} cm centre to centre · mean radius ${cm(st.mr)} cm</dd>` : ""}
+      ${pace ? `<dt>Pace</dt><dd>about ${Math.round(pace)} s between calls</dd>` : ""}</dl>
+    <p class="label" style="margin:0;text-transform:none;letter-spacing:0">A call is where the sights were when the shot broke. Calls in a small group near the centre mean a steady hold and a good sight picture.</p>`);
+  p.classList.add("wide");
+  p.querySelector("#dvx").onclick = closeSheet;
+}
+
 function mpiText(m){
   const h = Math.abs(m.x) < T300.step*0.02 ? "" : `${cm(Math.abs(m.x))} cm ${m.x>0?"right":"left"}`;
   const v = Math.abs(m.y) < T300.step*0.02 ? "" : `${cm(Math.abs(m.y))} cm ${m.y>0?"high":"low"}`;
@@ -1897,7 +2233,7 @@ function bestGroupCm(list){ let b = null; list.forEach(s => POS.forEach(([k]) =>
 function goalsCard(sh, ss){
   const ga = Number(sh.goalAvg) || null, gg = Number(sh.goalGroup) || null;
   if (!ga && !gg) return "";
-  const last5 = ss.filter(s => !isGroup(s)).slice(0,5), cur = avgPerShot(last5), bg = bestGroupCm(ss.slice(0,10));
+  const last5 = ss.filter(s => !noScore(s)).slice(0,5), cur = avgPerShot(last5), bg = bestGroupCm(ss.slice(0,10));
   const bar = (v, goal, lowerBetter) => { if (v === null) return `<span class="muted">No data yet</span>`;
     const ok = lowerBetter ? v <= goal : v >= goal, pct = lowerBetter ? Math.min(100, goal/v*100) : Math.min(100, Math.max(0, (v-7)/(goal-7)*100));
     return `<div class="track"><div class="fill" style="width:${pct}%;background:var(${ok?"--good":"--accent"})"></div></div><span class="num">${lowerBetter ? v.toFixed(1)+" cm" : v.toFixed(2)}</span>`; };
@@ -1946,9 +2282,9 @@ function sessionsCsv(){
   const rows = [head.join(",")];
   [...state.sessions].sort((a,b) => (shooterLabel(shooterById(a.shooterId))).localeCompare(shooterLabel(shooterById(b.shooterId))) || (a.date||"").localeCompare(b.date||"")).forEach(s => {
     const sh = shooterById(s.shooterId) || {}, c = calc(s);
-    const r = [sh.name, sh.serviceNo, s.date, discOf(s).name + (discKey(s) === "300-3p" && evOf(s) === "rapid" ? " (Military Rapid)" : ""), kindLabel(s.kind), discLabel(s), sprOf(s)];
-    POS.forEach(([k]) => { for (let i=0;i<MAXS;i++) r.push(s.series?.[k]?.[i] ?? ""); r.push(c.pos[k].total, s.x?.[k] ?? "", s.group?.[k] ?? ""); });
-    r.push(c.total, c.max, s.range, s.wind, s.light, s.temp, s.timeLimit ?? "", s.coachRemarks, s.shooterRemarks, s.review?.well || "", s.review?.work || "", s.review?.action || "", s.source?.kind === "shooter" ? "Shooter app" : "");
+    const r = [sh.name, sh.serviceNo, s.date, discOf(s).name + (discKey(s) === "300-3p" && evOf(s) === "rapid" ? " (Military Rapid)" : ""), kindLabel(s.kind), isDry(s) ? dryLine(s) : discLabel(s), isDry(s) ? "" : sprOf(s)];
+    POS.forEach(([k]) => { for (let i=0;i<MAXS;i++) r.push(s.series?.[k]?.[i] ?? ""); r.push(isDry(s) ? "" : c.pos[k].total, s.x?.[k] ?? "", s.group?.[k] ?? ""); });
+    r.push(isDry(s) ? "" : c.total, isDry(s) ? "" : c.max, s.range, s.wind, s.light, s.temp, s.timeLimit ?? "", s.coachRemarks, s.shooterRemarks, s.review?.well || "", s.review?.work || "", s.review?.action || "", s.source?.kind === "shooter" ? "Shooter app" : "");
     rows.push(r.map(q).join(","));
   });
   return "﻿" + rows.join("\n");
@@ -2161,13 +2497,17 @@ async function codeFor(id, mob){
   const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c = ""; for (let i = 0; i < 6; i++) c += A[b[i] % 32]; return c;
 }
 function b64url(str){ const bytes = new TextEncoder().encode(str); let bin = ""; bytes.forEach(b => bin += String.fromCharCode(b)); return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
-function sessionPayload(s, prec){
+function sessionPayload(s, prec, lite){   // lite = most recent calls per position to send when the link is too long
   const sh = shooterById(s.shooterId) || {};
   const r = v => Math.round(v*prec)/prec;
   const a = (s.photos||[]).filter(p => p.an?.ppm && p.an.shots?.length).map(p => ({p: p.pos||"-", s: Number.isInteger(p.series) ? p.series : null, src:"c", sh: anToMm(p.an).map(q => [r(q.x), r(q.y)])}))
     .concat((s.plots||[]).filter(pl => pl.sh?.length).map(pl => ({p: pl.p, s: pl.s, src: pl.src === "screen" ? (pl.ed ? "se" : "s") : pl.src === "card" ? "c" : pl.imported && !pl.src ? undefined : "h", ck: pl.chk && pl.chk.screen !== null && pl.chk.screen !== undefined ? [pl.chk.read, pl.chk.screen, pl.chk.fin] : undefined, sh: pl.sh.map(q => [r(q.x), r(q.y)])})));
   return {v:2, dk:discKey(s), pp:perPosOf(s), dg:s.dgeom||null, dp:s.dpos||null, rv:s.review||null, mb:sh.mobile||"", sid:s.id, u:s.updatedAt||Date.now(), shId:sh.id, n:sh.name||"", i:sh.serviceNo||"", rf:sh.rifle||"",
-    d:s.date, k:s.kind, ev:evOf(s), tl:s.timeLimit ?? null, f:s.format, spr:sprOf(s), g:s.group, cd:(shooterById(s.shooterId)||{}).coachCode||"", s:s.series, x:s.x, r:s.range, w:s.wind, l:s.light, t:s.temp, m:s.shooterRemarks, c:s.coachRemarks, a, av: APP_BUILD};
+    d:s.date, k:s.kind, ev:evOf(s), tl:s.timeLimit ?? null, f:s.format, spr:sprOf(s), g:s.group, cd:(shooterById(s.shooterId)||{}).coachCode||"", s:s.series, x:s.x, r:s.range, w:s.wind, l:s.light, t:s.temp, m:s.shooterRemarks, c:s.coachRemarks, a, av: APP_BUILD, dc: isDry(s) ? (lite ? POS.flatMap(([P]) => (s.calls||[]).filter(q => q.p === P).slice(-lite)).map(q => [q.p, r(q.x), r(q.y), q.nc ? 1 : 0])
+      : (s.calls||[]).map((q,i,arr) => [q.p, r(q.x), r(q.y), q.nc ? 1 : 0, q.t && arr[0].t ? Math.round((q.t - arr[0].t)/1000) : null])) : undefined,
+    dt: isDry(s) && lite ? (s.calls||[]).length : undefined,
+    dd: isDry(s) && (s.drills||[]).length ? s.drills.map(d => { const o = {k: d.k, p: d.p}; for (const f of ["eyes","sec","reps","rest","done","stage","n","nc","from","ok","down","hold"]) if (d[f] !== undefined) o[f] = d[f];
+      if (d.pts) o.pts = d.pts.map(q => [r(q.x), r(q.y)]); if (d.r) o.r = d.r; if (d.t) o.t = d.t; return o; }) : undefined};
 }
 async function submitToCoach(id){
   const s = state.sessions.find(x => x.id === id); if (!s) return;
@@ -2175,12 +2515,13 @@ async function submitToCoach(id){
   if (!shc?.approved) { toast("Not approved yet. Tap Edit on the shooter and enter the approval code from your coach.", 5000); return; }
   let rc = "RC1." + b64url(JSON.stringify(sessionPayload(s, 10)));
   if (rc.length > 6000) rc = "RC1." + b64url(JSON.stringify(sessionPayload(s, 1)));
+  for (const cap of [60, 30, 15]) if (rc.length > 6000 && isDry(s)) rc = "RC1." + b64url(JSON.stringify(sessionPayload(s, 1, cap)));
   const sh = shooterById(s.shooterId);
   const url = SUBMIT_FORM + "?rc=" + encodeURIComponent(rc) + "&shooter=" + encodeURIComponent(sh?.name || "");
   const c = calc(s);
   const scr = (s.plots||[]).filter(pl => pl.img);
   const p = sheet(`<div class="row"><h2>Submit to coach</h2><span class="spacer"></span><button class="ghost" id="sx">Close</button></div>
-    <p style="margin:0">${esc(shooterLabel(sh))} · ${esc(fmtDate(s.date))} · <b class="num">${c.total}</b>/${c.max}</p>
+    <p style="margin:0">${esc(shooterLabel(sh))} · ${esc(fmtDate(s.date))} · ${isDry(s) ? `Dry practice · <b class="num">${dryN(s).n}</b> ${dryN(s).u}` : `<b class="num">${c.total}</b>/${c.max}`}</p>
     <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px">
       <li>Tap <b>Open submit form</b>.</li>${scr.length ? "" : "<li>Add target photos if your coach asks.</li>"}<li>Tap <b>Submit to coach</b> on the form.</li></ol>
     ${scr.length ? `<div class="muted" style="font-size:13px">Every shot read from the screen goes to the coach with the session. The ${scr.length} screen photo${scr.length>1?"s stay":" stays"} saved in Range Card on this phone.</div>` : ""}
@@ -2222,16 +2563,16 @@ function showUpdateBar(){
   b.onclick = () => location.reload(); document.body.appendChild(b);
 }
 /* ---- what's new: shown once after an update ---- */
-const APP_VERSION = "2026-12-18";   // What's new text version: change only when there is something to announce
-const APP_BUILD = 20;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
+const APP_VERSION = "2026-12-19";   // What's new text version: change only when there is something to announce
+const APP_BUILD = 21;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
 const WHATS_NEW = {
-  shooter: ["<b>Camera guide:</b> Read electronic target screen opens the camera in Range Card and tells you to move closer, hold straight or avoid glare. It takes the photo by itself when everything is right.",
-            "<b>Save series</b> stays at the bottom of Plot shots.",
-            "<b>Sighters</b> can be read from the screen. They are not counted in the score.",
-            "<b>Megalink photos</b> added with the photo button are now read as screen photos, not as paper cards."],
-  coach:   ["<b>Screen photos read automatically:</b> photos shooters attach on the form are read and plotted as cards.",
-            "<b>Cards side by side:</b> every session shows all its target cards in one row.",
-            "<b>Camera guide</b> for shooters: distance, angle and glare checks before the photo is taken."]
+  shooter: ["<b>Dry practice:</b> a new session type. Choose Dry prac when you start a session, then pick your drills.",
+            "<b>Call shots:</b> after every dry shot, tap where the sights were when the shot broke.",
+            "<b>Drills with timer and voice:</b> NPA check, holding, blank wall · dot · target, countdown trigger, eyes-closed balance and position build. Turn the volume up (on iPhone, switch off silent mode).",
+            "<b>Training drill</b> is now called <b>Own format</b>."],
+  coach:   ["<b>Dry practice:</b> shooters' shot calls and drills arrive with their sessions, in one Dry practice card.",
+            "<b>Analysis cards fold:</b> each card shows a one-line headline. Tap to open.",
+            "<b>Training load</b> now counts dry-practice calls."]
 };
 /* ---- coach analysis (RC Coach): fatigue, points lost, zero by position, flyers, sighters, match vs training, 10s, squad table, training load ---- */
 const PCOL = {K:"--k", P:"--p", S:"--s"};
@@ -2261,7 +2602,10 @@ function miniLines(labels, lines, opt = {}){   // lines: [{color, vals:[number|n
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.label || "Chart")}">${g}</svg>`;
 }
 const legend = keys => `<div class="legend">${keys.map(([c,t]) => `<span><i style="background:var(${c})"></i>${esc(t)}</span>`).join("")}</div>`;
-const anaCard = (title, note, body) => `<div class="card ana"><div class="row"><h2>${esc(title)}</h2><span class="spacer"></span>${note ? `<span class="label">${esc(note)}</span>` : ""}</div>${body}</div>`;
+const anaCard = (title, note, body, head) => head === undefined
+  ? `<div class="card ana"><div class="row"><h2>${esc(title)}</h2><span class="spacer"></span>${note ? `<span class="label">${esc(note)}</span>` : ""}</div>${body}</div>`
+  : `<details class="card ana fold"><summary><div class="row"><h2>${esc(title)}</h2><span class="spacer"></span>${note ? `<span class="label">${esc(note)}</span>` : ""}<span class="anachev" aria-hidden="true">›</span></div><div class="anahl">${esc(head)}</div></summary>${body}</details>`;   // folded: one-line headline, tap to open
+const NOD = "Not enough data yet";
 const anaEmpty = t => `<p class="muted" style="margin:0;font-size:14px">${esc(t)}</p>`;
 
 // 1. fatigue and consistency across a match
@@ -2270,7 +2614,7 @@ function fatigueCard(ss){
   const s0 = ss[0], n = seriesN(s0), spr = sprOf(s0), PL = posOf(s0);
   const pool = ss.filter(s => pressureKind(s.kind)).length >= 2 ? ss.filter(s => pressureKind(s.kind)) : ss;
   const use = pool.filter(s => seriesN(s) === n && sprOf(s) === spr).slice(0, 10);
-  if (n < 2) return anaCard("Fatigue across a match", "", anaEmpty("This event has one series per position, so there is no late-series drop to measure. Spread between positions is in Where the points are lost."));
+  if (n < 2) return anaCard("Fatigue across a match", "", anaEmpty("This event has one series per position, so there is no late-series drop to measure. Spread between positions is in Where the points are lost."), NOD);
   const rows = PL.map(([P, nm]) => {
     const per = Array.from({length: n}, (_, i) => { const v = use.map(s => Number(s.series?.[P]?.[i])).filter(v => Number.isFinite(v) && v > 0); return v.length ? v.reduce((a,b)=>a+b,0) / v.length : null; });
     const sds = use.map(s => { const v = (s.series?.[P]||[]).map(Number).filter(v => Number.isFinite(v) && v > 0); if (v.length < 2) return null; const m = v.reduce((a,b)=>a+b,0)/v.length; return Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/v.length); }).filter(v => v !== null);
@@ -2282,7 +2626,7 @@ function fatigueCard(ss){
   const flag = rows.filter(r => r.drop !== null && r.drop > thr).map(r => `${r.nm} drops ${r.drop.toFixed(1)} points from first to last series`);
   return anaCard("Fatigue across a match", `${use.length} ${pool === ss ? "sessions" : "matches"}`,
     `<div class="tablewrap"><table class="anat"><thead><tr><th></th>${Array.from({length:n},(_,i)=>`<th>S${i+1}</th>`).join("")}<th>Spread</th></tr></thead><tbody>${rows.map(r => `<tr><td><span class="pos ${r.P}">${r.P}</span></td>${r.per.map(v => `<td class="num">${v === null ? "–" : v.toFixed(1)}</td>`).join("")}<td class="num">${r.sd === null ? "–" : "±" + r.sd.toFixed(1)}</td></tr>`).join("")}</tbody></table></div>
-     <p class="anan">${flag.length ? "⚠ " + esc(flag.join(" · ")) + "." : "No late-series drop."} Spread = how much series scores vary inside one match (lower is steadier).</p>`);
+     <p class="anan">${flag.length ? "⚠ " + esc(flag.join(" · ")) + "." : "No late-series drop."} Spread = how much series scores vary inside one match (lower is steadier).</p>`, flag.length ? flag[0] : "No late-series drop");
 }
 
 // 2. where the points are lost: centre (sight / zero) against group (hold, trigger, position), per 10 shots
@@ -2290,22 +2634,25 @@ function pointsLostCard(ss){
   const pts = chrono(ss, 10).map(s => { const by = {}; for (const z of seriesSets(s)) if (!z.sighter) (by[z.p] = by[z.p] || []).push(...z.sh);
     const r = {s}; for (const [P] of POS) { const st = by[P] && by[P].length >= 5 ? stats(by[P]) : null; r[P] = st ? {c: Math.max(0, st.cen - st.dec) / st.n * 10, g: Math.max(0, st.n*10.9 - st.cen) / st.n * 10} : null; }
     const allS = Object.values(by).flat(); const sa = allS.length >= 5 ? stats(allS) : null; r.all = sa ? {c: Math.max(0, sa.cen - sa.dec)/sa.n*10, g: Math.max(0, sa.n*10.9 - sa.cen)/sa.n*10} : null; return r; }).filter(r => r.all);
-  if (!pts.length) return anaCard("Where the points are lost", "", anaEmpty("Needs plotted or photographed series (Plot shots, screen photos or target cards)."));
+  if (!pts.length) return anaCard("Where the points are lost", "", anaEmpty("Needs plotted or photographed series (Plot shots, screen photos or target cards)."), NOD);
   const lab = pts.map(r => dShort(r.s.date));
   const last5 = pts.slice(-5), avg = (P, k) => { const v = last5.map(r => r[P]?.[k]).filter(v => v !== undefined && v !== null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; };
+  let worst = null;
   const lines = POS.map(([P, nm]) => { const c = avg(P, "c"), g = avg(P, "g"); if (c === null) return "";
+    if (!worst || c + g > worst.t) worst = {t: c + g, nm, c, g};
     const call = c > g * 0.6 ? "work on the sight setting / zero" : "work on the group (hold, trigger, position)";
     return `<li><span class="pos ${P}">${P}</span> ${esc(nm)}: <b>${g.toFixed(1)}</b> lost to group, <b>${c.toFixed(1)}</b> to centre per 10 shots → ${call}</li>`; }).join("");
   return anaCard("Where the points are lost", "per 10 shots, decimal",
     miniLines(lab, [{color:"--crit", vals: pts.map(r => r.all.c)}, {color:"--p", vals: pts.map(r => r.all.g)}], {lo: 0, label: "Points lost to centre and to group per session"}) +
-    legend([["--crit","Centre (sight setting / zero)"],["--p","Group (hold, trigger, position)"]]) + `<ul class="anal">${lines}</ul><p class="anan">Average of the last ${last5.length} session${last5.length>1?"s":""}. Centre = points that a perfectly centred group would have scored more.</p>`);
+    legend([["--crit","Centre (sight setting / zero)"],["--p","Group (hold, trigger, position)"]]) + `<ul class="anal">${lines}</ul><p class="anan">Average of the last ${last5.length} session${last5.length>1?"s":""}. Centre = points that a perfectly centred group would have scored more.</p>`,
+    worst ? `Most lost in ${worst.nm}: ${worst.g.toFixed(1)} to the group, ${worst.c.toFixed(1)} to centre per 10 shots` : "");
 }
 
 // 3. zero by position: centre of group per session, suggested sight setting, drift
 function zeroCard(ss){
   const per = {}; for (const s of chrono(ss, 12)) { const by = {}; for (const z of seriesSets(s)) if (!z.sighter) (by[z.p] = by[z.p] || []).push(...z.sh);
     for (const P of Object.keys(by)) if (by[P].length >= 5) { const st = stats(by[P]); (per[P] = per[P] || []).push({d: s.date, m: st.mpi}); } }
-  const PL = POS.filter(([P]) => per[P]?.length); if (!PL.length) return anaCard("Zero by position", "", anaEmpty("Needs plotted or photographed series."));
+  const PL = POS.filter(([P]) => per[P]?.length); if (!PL.length) return anaCard("Zero by position", "", anaEmpty("Needs plotted or photographed series."), NOD);
   const Rz = T300.step * 3.2, sz = 200, k = sz/2/Rz;
   const svg = `<svg viewBox="0 0 ${sz} ${sz}" class="zerosvg" role="img" aria-label="Centre of group per session by position">
     ${[1,2,3].map(i => `<circle cx="${sz/2}" cy="${sz/2}" r="${i*T300.step*k}" fill="none" stroke="var(--line)"/>`).join("")}
@@ -2317,7 +2664,8 @@ function zeroCard(ss){
     let drift = ""; if (prev.length >= 2) { const pm = {x: prev.reduce((t,q)=>t+q.m.x,0)/prev.length, y: prev.reduce((t,q)=>t+q.m.y,0)/prev.length};
       const d = Math.hypot(last.m.x - pm.x, last.m.y - pm.y); if (d > T300.step*0.6) drift = ` · <b class="warnt">latest moved ${cm(d)} cm (${mpiText({x:last.m.x-pm.x, y:last.m.y-pm.y})})</b>`; }
     return `<li><span class="pos ${P}">${P}</span> ${esc(nm)}: centre ${mpiText(m)} over ${use.length} session${use.length>1?"s":""} → <b>${correction(m)}</b>${drift}</li>`; }).join("");
-  return anaCard("Zero by position", "centre of group per session", `<div class="zerow">${svg}<div>${legend(PL.map(([P,nm]) => [PCOL[P], nm]))}<p class="anan">Large dot = latest session. Rings = 10, 9 and 8.</p></div></div><ul class="anal">${lines}</ul>`);
+  const zh = PL.map(([P]) => { const use = per[P].slice(-5), m = {x: use.reduce((t,q)=>t+q.m.x,0)/use.length, y: use.reduce((t,q)=>t+q.m.y,0)/use.length}; return `${P}: ${correction(m).replace("Move sights ", "move ").replace("No sight change needed", "no change")}`; }).join(" · ");
+  return anaCard("Zero by position", "centre of group per session", `<div class="zerow">${svg}<div>${legend(PL.map(([P,nm]) => [PCOL[P], nm]))}<p class="anan">Large dot = latest session. Rings = 10, 9 and 8.</p></div></div><ul class="anal">${lines}</ul>`, zh);
 }
 
 // 4. flyers and their direction
@@ -2326,7 +2674,7 @@ function flyerCard(ss){
   for (const s of ss.slice(0, 10)) for (const z of seriesSets(s)) { if (z.sighter || z.sh.length < 5) continue; const st = stats(z.sh); shots += z.sh.length;
     const lim = Math.max(2.2 * st.mr, T300.step * 0.6);
     for (const q of z.sh) { const dx = q.x - st.mpi.x, dy = q.y - st.mpi.y; if (Math.hypot(dx, dy) > lim) { fly++; dirs[Math.round(((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360) / 45) % 8]++; } } }
-  if (!shots) return anaCard("Flyers and their direction", "", anaEmpty("Needs plotted or photographed series."));
+  if (!shots) return anaCard("Flyers and their direction", "", anaEmpty("Needs plotted or photographed series."), NOD);
   const mx = Math.max(1, ...dirs), C = 100;
   const svg = `<svg viewBox="0 0 200 200" class="zerosvg" role="img" aria-label="Direction of flyers">${[0.33,0.66,1].map(f => `<circle cx="${C}" cy="${C}" r="${f*72}" fill="none" stroke="var(--line)"/>`).join("")}
     ${dirs.map((n,i) => { if (!n) return ""; const a0 = (i*45 - 22.5) * Math.PI/180, a1 = (i*45 + 22.5) * Math.PI/180, r = 72 * n / mx;
@@ -2337,7 +2685,8 @@ function flyerCard(ss){
     1:"cant or natural point of aim off", 3:"cant, or anticipation with a sideways push", 5:"anticipation or jerking the trigger (right-handed shooter)", 7:"cant or natural point of aim off"};
   return anaCard("Flyers and their direction", "last 10 sessions", `<div class="zerow">${svg}<div><p style="margin:0;font-size:15px"><b>${fly}</b> flyer${fly===1?"":"s"} in ${shots} shots (${(fly/shots*100).toFixed(1)}%)</p>
     ${top.length ? `<ul class="anal">${top.map(([n,i]) => `<li><b>${names[i]}</b> (${n}): common checks: ${hints[i]}</li>`).join("")}</ul>` : `<p class="anan">No flyers.</p>`}
-    <p class="anan">Flyer = shot well outside its own group (more than 2.2 × the mean radius). Checks are common causes to look at, not a diagnosis.</p></div></div>`);
+    <p class="anan">Flyer = shot well outside its own group (more than 2.2 × the mean radius). Checks are common causes to look at, not a diagnosis.</p></div></div>`,
+    `${fly} flyer${fly === 1 ? "" : "s"} in ${shots} shots (${(fly/shots*100).toFixed(1)}%)${top.length ? ", mostly " + names[top[0][1]].toLowerCase() : ""}`);
 }
 
 // 5. sighters to match
@@ -2346,24 +2695,25 @@ function sighterCard(ss){
   for (const s of ss.slice(0, 12)) { const sets = seriesSets(s);
     for (const [P, nm] of POS) { const sg = sets.filter(z => z.sighter && z.p === P).flatMap(z => z.sh), m1 = sets.filter(z => !z.sighter && z.p === P).sort((a,b) => a.i - b.i)[0];
       if (sg.length >= 2 && m1) { const a = stats(sg).mpi, b = stats(m1.sh).mpi; rows.push({s, P, nm, a, b, d: Math.hypot(b.x, b.y)}); } } }
-  if (!rows.length) return anaCard("Sighters to match", "", anaEmpty("Needs sessions with sighters and match series read or plotted in the same position."));
+  if (!rows.length) return anaCard("Sighters to match", "", anaEmpty("Needs sessions with sighters and match series read or plotted in the same position."), NOD);
   return anaCard("Sighters to match", `${rows.length} position${rows.length>1?"s":""}`, `<ul class="anal">${rows.slice(0, 8).map(r => {
     const ok = r.d < T300.step * 0.5;
     return `<li>${esc(dShort(r.s.date))} <span class="pos ${r.P}">${r.P}</span> sighters ${mpiText(r.a)} → first match series ${mpiText(r.b)} ${ok ? `<span class="okt">✓ corrected</span>` : `<b class="warnt">→ still ${cm(r.d)} cm off: ${correction(r.b)}</b>`}</li>`; }).join("")}</ul>
-    <p class="anan">✓ when the first match series is centred within half a ring after the sighters.</p>`);
+    <p class="anan">✓ when the first match series is centred within half a ring after the sighters.</p>`,
+    `${rows.filter(r => r.d < T300.step*0.5).length} of ${rows.length} first match series centred after the sighters`);
 }
 
 // 6. match against training, rapid against slow
 function matchTrainCard(ss){
   const grp = list => { const c = list.map(calc).filter(c => c.avg !== null); const g = list.flatMap(s => seriesSets(s).filter(z => !z.sighter && z.sh.length >= 5).map(z => gsz(stats(z.sh))));
     return {n: list.length, avg: c.length ? c.reduce((a,x)=>a+x.total,0) / c.reduce((a,x)=>a+x.shots,0) : null, g: g.length ? g.reduce((a,b)=>a+b,0)/g.length : null}; };
-  const recent = ss.filter(s => !isGroup(s)).slice(0, 20);
+  const recent = ss.filter(s => !noScore(s)).slice(0, 20);
   const rows = [["Match / selection", grp(recent.filter(s => pressureKind(s.kind)))], ["Training", grp(recent.filter(s => s.kind === "Practice" || !s.kind))]];
   const ev = [["Slow fire", grp(recent.filter(s => evOf(s) === "slow"))], ["Rapid fire", grp(recent.filter(s => evOf(s) === "rapid"))]].filter(([,r]) => r.n);
   const tr = list => list.map(([t, r]) => `<tr><td>${esc(t)}</td><td class="num">${r.n}</td><td class="num">${r.avg === null ? "–" : r.avg.toFixed(2)}</td><td class="num">${r.g === null ? "–" : cm(r.g) + " cm"}</td></tr>`).join("");
   const m = rows[0][1], t = rows[1][1];
   const note = m.avg !== null && t.avg !== null ? (m.avg < t.avg - 0.05 ? `Under pressure the average drops by ${(t.avg - m.avg).toFixed(2)} per shot.` : `Match average holds up against training (${(m.avg - t.avg >= 0 ? "+" : "") + (m.avg - t.avg).toFixed(2)} per shot).`) : "Needs both match and training sessions.";
-  return anaCard("Match against training", "last 20 sessions", `<div class="tablewrap"><table class="anat"><thead><tr><th></th><th>Sessions</th><th>Avg / shot</th><th>Group</th></tr></thead><tbody>${tr(rows)}${ev.length > 1 ? tr(ev) : ""}</tbody></table></div><p class="anan">${esc(note)} Group = average group size of plotted series, inner edge to inner edge.</p>`);
+  return anaCard("Match against training", "last 20 sessions", `<div class="tablewrap"><table class="anat"><thead><tr><th></th><th>Sessions</th><th>Avg / shot</th><th>Group</th></tr></thead><tbody>${tr(rows)}${ev.length > 1 ? tr(ev) : ""}</tbody></table></div><p class="anan">${esc(note)} Group = average group size of plotted series, inner edge to inner edge.</p>`, note);
 }
 
 // 9. 10s per series over time (shots scoring 10, inner tens included)
@@ -2373,18 +2723,84 @@ function tensCard(ss){
       const tens = zs.reduce((a,z) => a + z.sh.filter(q => shotScore(Math.hypot(q.x, q.y)).int >= 10).length, 0), shots = zs.reduce((a,z) => a + z.sh.length, 0);
       r[P] = tens / shots * sprOf(s); }
     return r; }).filter(r => POS.some(([P]) => r[P] !== null));
-  if (!pts.length) return anaCard("10s per series", "", anaEmpty("Needs plotted or photographed series."));
+  if (!pts.length) return anaCard("10s per series", "", anaEmpty("Needs plotted or photographed series."), NOD);
   const PL = POS.filter(([P]) => pts.some(r => r[P] !== null));
   const last = PL.map(([P, nm]) => { const v = pts.map(r => r[P]).filter(v => v !== null); return `<span class="pos ${P}">${P}</span> ${v[v.length-1].toFixed(1)}`; }).join(" · ");
   return anaCard("10s per series", `shots scoring 10 per ${sprOf(ss[0])}-shot series`, miniLines(pts.map(r => dShort(r.s.date)), PL.map(([P]) => ({color: PCOL[P], vals: pts.map(r => r[P])})), {lo: 0, label: "Number of 10s per series over sessions"}) +
-    legend(PL.map(([P,nm]) => [PCOL[P], nm])) + `<p class="anan">Latest: ${last}. Counts every shot scoring 10, inner tens included.</p>`);
+    legend(PL.map(([P,nm]) => [PCOL[P], nm])) + `<p class="anan">Latest: ${last}. Counts every shot scoring 10, inner tens included.</p>`,
+    "Latest 10s per series: " + PL.map(([P]) => { const v = pts.map(r => r[P]).filter(v => v !== null); return `${P} ${v[v.length-1].toFixed(1)}`; }).join(" · "));
+}
+
+// 10. dry practice (coach): shot calls and drills in one folded card
+const dryPart = (notes, fallback, body) => ({body, head: notes.length ? notes[0].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'") : fallback});
+function dryPracticeCard(ss){
+  const a = dryCard(ss), b = drillCard(ss); if (!a && !b) return "";
+  const n = ss.filter(isDry).length;
+  return anaCard("Dry practice", `${n} dry session${n === 1 ? "" : "s"}`,
+    (a ? `<div class="label">Shot calls</div>${a.body}` : "") + (b ? `<div class="label" style="margin-top:8px">Drills</div>${b.body}` : ""),
+    [a?.head, b?.head].filter(Boolean)[0] || "");
+}
+function dryCard(ss){
+  const dry = ss.filter(s => isDry(s) && callsOf(s).length); if (!dry.length) return "";
+  const PL = POS.filter(([P]) => dry.some(s => callsOf(s, P).length));
+  const pts = chrono(dry, 12);
+  const chart = miniLines(pts.map(s => dShort(s.date)), PL.map(([P]) => ({color: PCOL[P], vals: pts.map(s => { const st = callStats(callsOf(s, P)); return st ? st.p10*100 : null; })})), {lo: 0, hi: 100, label: "Calls in the 10, percent, per dry session"});
+  const recent = dry.slice(0, 5), live = ss.filter(s => !noScore(s)).slice(0, 5), notes = [];
+  const rows = PL.map(([P, nm]) => {
+    const cs = recent.flatMap(s => callsOf(s, P)); if (!cs.length) return "";
+    const st = callStats(cs), off = Math.hypot(st.mpi.x, st.mpi.y);
+    const liveSh = live.flatMap(s => seriesSets(s).filter(z => z.p === P && !z.sighter).flatMap(z => z.sh));
+    const lm = liveSh.length >= 5 ? stats(liveSh).mpi : null;
+    if (off > 0.5*T300.step) notes.push(`<span class="pos ${P}">${P}</span> calls sit <b>${esc(mpiText(st.mpi))}</b> of centre: the aim itself is off, so check natural point of aim and sight picture before touching the sights.`);
+    if (st.pnc >= 0.2) notes.push(`<span class="pos ${P}">${P}</span> ${pct(st.pnc)} of calls marked not clean: work on the release and follow-through.`);
+    if (lm && Math.hypot(lm.x - st.mpi.x, lm.y - st.mpi.y) > 0.6*T300.step) notes.push(`<span class="pos ${P}">${P}</span> live shots land <b>${esc(mpiText({x: lm.x - st.mpi.x, y: lm.y - st.mpi.y}))}</b> of the calls: likely the sight setting (zero), or the release under recoil in live fire.`);
+    return `<tr><td><span class="pos ${P}">${P}</span></td><td>${st.n}</td><td><b>${pct(st.p10)}</b></td><td>${cm(st.mr)}</td><td style="text-align:left">${esc(mpiText(st.mpi))}</td><td>${st.nc ? `<span class="warnt">${pct(st.pnc)}</span>` : "0%"}</td></tr>`;
+  }).join("");
+  const first = dry.length > 1 ? callStats(callsOf(dry[dry.length-1])) : null, now = callStats(callsOf(dry[0]));
+  if (first && now) { const d = (now.p10 - first.p10)*100; if (Math.abs(d) >= 5) notes.push(`Calls in the 10: ${pct(first.p10)} in the first dry session shown, ${pct(now.p10)} in the latest (${d > 0 ? "+" : ""}${Math.round(d)} points).`); }
+  return dryPart(notes, `Calls in the 10: ${pct(now.p10)} in the latest dry session`, chart + legend(PL.map(([P,nm]) => [PCOL[P], nm])) +
+    `<div class="tablewrap"><table class="anat"><thead><tr><th></th><th>Calls</th><th>In 10</th><th>Radius cm</th><th style="text-align:left">Centre of calls</th><th>Not clean</th></tr></thead><tbody>${rows}</tbody></table></div>` +
+    (notes.length ? `<ul class="anal">${notes.map(n => `<li>${n}</li>`).join("")}</ul>` : "") +
+    `<p class="anan">Last 5 dry sessions. A call is where the sights were when the shot broke (dry fire, tapped by the shooter). In 10 and the call radius show the hold; the centre of calls shows the aim; not clean shows the release.</p>`);
+}
+
+// 11. dry practice drills (coach)
+function drillCard(ss){
+  const dry = ss.filter(s => isDry(s) && (s.drills||[]).length).slice(0, 5); if (!dry.length) return "";
+  const all = dry.flatMap(s => s.drills.map(d => ({...d, date: s.date}))), notes = [], blocks = [];
+  const byP = k => POS.map(([P]) => [P, all.filter(d => d.k === k && d.p === P)]).filter(([,l]) => l.length);
+  const row = (P, txt) => `<div><span class="pos ${P}">${P}</span> ${txt}</div>`;
+  for (const D of DRILLS) {
+    const groups = byP(D.k); if (!groups.length) continue;
+    const lines = groups.map(([P, l]) => {
+      if (D.k === "npa") { const pts = l.flatMap(d => d.pts||[]); const st = stats(pts); if (!st) return "";
+        if (Math.hypot(st.mpi.x, st.mpi.y) > 0.5*T300.step) notes.push(`<span class="pos ${P}">${P}</span> natural point of aim drifts <b>${esc(mpiText(st.mpi))}</b>: adjust the body position, not the sights.`);
+        return row(P, `${st.n} checks · drift <b>${esc(mpiText(st.mpi))}</b> · spread ${cm(st.mr)} cm`); }
+      if (D.k === "hold") { const done = l.reduce((a,d) => a + (d.done||0), 0), secs = l.reduce((a,d) => a + (d.done||0)*(d.sec||0), 0), r = l.flatMap(d => (d.r||[]).filter(v => v > 0));
+        return row(P, `${done} holds · ${fmtClock(secs)} ${secs >= 60 ? "min" : "s"} held${r.length ? ` · steadiness <b>${avgOf(r).toFixed(1)}</b>/5` : ""}`); }
+      if (D.k === "wall") { return Object.keys(WALL_ST).map(stg => { const m = l.filter(d => (d.stage||"blank") === stg), n = m.reduce((a,d) => a + (d.n||0), 0), nc = m.reduce((a,d) => a + (d.nc||0), 0);
+        return n ? row(P, `${WALL_ST[stg]}: ${n} shots · <b>${pct((n-nc)/n)}</b> clean`) : ""; }).join(""); }
+      if (D.k === "count" || D.k === "balance") { const ok = l.reduce((a,d) => a + (d.ok||0), 0), dn = l.reduce((a,d) => a + (d.down||0), 0), n = ok + dn; if (!n) return "";
+        if (n >= 5 && ok/n < 0.6) notes.push(D.k === "count" ? `<span class="pos ${P}">${P}</span> only ${pct(ok/n)} of countdown shots broke by one: the trigger pressure is not continuous (hesitation).` : `<span class="pos ${P}">${P}</span> ${pct(dn/n)} of eyes-closed tries put down: work on balance in the position.`);
+        return row(P, `${D.k === "count" ? "broke by one" : "fired stable"} <b>${pct(ok/n)}</b> · ${ok} of ${n}`); }
+      if (D.k === "build") { const t = l.flatMap(d => d.t||[]); if (!t.length) return "";
+        const first = l[l.length-1].t||[], last = l[0].t||[];
+        return row(P, `${t.length} builds · average <b>${avgOf(t).toFixed(1)} s</b> · best ${Math.min(...t).toFixed(1)} s${l.length > 1 && first.length && last.length ? ` · latest ${avgOf(last).toFixed(1)} s against ${avgOf(first).toFixed(1)} s` : ""}`); }
+      return "";
+    }).join("");
+    if (lines) blocks.push(`<div class="drsum"><div class="label">${esc(D.name)}</div>${lines}</div>`);
+  }
+  if (!blocks.length) return "";
+  return dryPart(notes, `${all.length} drill run${all.length === 1 ? "" : "s"} in the last ${dry.length} dry session${dry.length === 1 ? "" : "s"}`, blocks.join("") +
+    (notes.length ? `<ul class="anal">${notes.map(n => `<li>${n}</li>`).join("")}</ul>` : ""));
 }
 
 function coachAnalysis(ss){
   if (MODE !== "coach" || !ss.length) return "";
   useGeom(ss[0]);
-  return `<div class="anahead"><h2>Analysis</h2><span class="label">${esc(discLabel(ss[0]))}</span></div>` +
-    pointsLostCard(ss) + zeroCard(ss) + fatigueCard(ss) + flyerCard(ss) + sighterCard(ss) + matchTrainCard(ss) + tensCard(ss);
+  const sc = ss.filter(s => !isDry(s));   // grouping sessions stay in (zeroing data)
+  return `<div class="anahead"><h2>Analysis</h2><span class="label">${esc(discLabel(sc[0] || ss[0]))} · tap a card to open</span></div>` +
+    (sc.length ? pointsLostCard(sc) + zeroCard(sc) + fatigueCard(sc) + flyerCard(sc) + sighterCard(sc) + matchTrainCard(sc) + tensCard(sc) : "") + dryPracticeCard(ss);
 }
 
 // 7 + 8. squad table and training load (Squad screen)
@@ -2396,13 +2812,13 @@ function squadAnalysis(shooters){
   const tgt = Number(lsGet("rc-sq-target-" + dk)) || null, now = Date.now(), day = 864e5;
   const ago = s => (now - new Date((s.date || "") + "T12:00:00").getTime()) / day;
   const rows = shooters.map(sh => {
-    const ss = sessionsFor(sh.id).filter(s => discKey(s) === dk && !isGroup(s)), cs = ss.map(s => ({s, c: calc(s)})).filter(x => x.c.avg !== null);
+    const ss = sessionsFor(sh.id).filter(s => discKey(s) === dk && !noScore(s)), cs = ss.map(s => ({s, c: calc(s)})).filter(x => x.c.avg !== null);
     const mean = l => { const t = l.reduce((a,x)=>a+x.c.total,0), n = l.reduce((a,x)=>a+x.c.shots,0); return n ? t/n : null; };
     const recent = mean(cs.slice(0, 3)), best = cs.length ? Math.max(...cs.map(x => x.c.avg)) : null;
     const a1 = mean(cs.filter(x => ago(x.s) <= 28)), a0 = mean(cs.filter(x => ago(x.s) > 28 && ago(x.s) <= 56)), chg = a1 !== null && a0 !== null ? a1 - a0 : null;
     const l5 = cs.slice(0, 5).map(x => x.c.avg), sd = l5.length >= 2 ? Math.sqrt(l5.reduce((a,b)=>a+(b - l5.reduce((p,q)=>p+q,0)/l5.length)**2,0)/l5.length) : null;
     const all = sessionsFor(sh.id), w = all.filter(s => ago(s) <= 7), m4 = all.filter(s => ago(s) <= 28);
-    const shotsOf = l => l.reduce((a,s) => a + calc(s).shots + (s.plots||[]).filter(pl => pl.s < 0).reduce((t,pl) => t + (pl.sh||[]).length, 0), 0);
+    const shotsOf = l => l.reduce((a,s) => a + calc(s).shots + callsOf(s).length + (s.plots||[]).filter(pl => pl.s < 0).reduce((t,pl) => t + (pl.sh||[]).length, 0), 0);
     const lastD = all[0]?.date || null, idle = lastD ? Math.floor(ago(all[0])) : null;
     return {sh, recent, best, chg, sd, n: cs.length, w: w.length, wShots: shotsOf(w), m4: m4.length, m4Shots: shotsOf(m4), lastD, idle};
   });
@@ -2416,7 +2832,7 @@ function squadAnalysis(shooters){
   return anaCard("Squad table", "average per shot", `<div class="row" style="flex-wrap:wrap;gap:8px"><select id="sqDisc" aria-label="Event">${discs.map(d => `<option value="${esc(d)}" ${d === dk ? "selected" : ""}>${esc(DISC[d]?.short || d)}</option>`).join("")}</select>
       <label class="muted" style="font-size:13px;display:flex;align-items:center;gap:6px">Target <input id="sqTgt" inputmode="decimal" placeholder="e.g. 9.0" value="${tgt ?? ""}" style="width:80px"></label></div>${table}
       <p class="anan">Recent = last 3 sessions. 4 wk = last 4 weeks against the 4 weeks before. Steady = spread of the last 5 session averages (lower is steadier). Grouping prac sessions left out.</p>`) +
-    anaCard("Training load", idle7 ? `${idle7} not shot in 7 days` : "all active", `${load}<p class="anan">Sessions / shots fired, sighters included. Amber = 7 days or more without a session, red = 14 or more.</p>`);
+    anaCard("Training load", idle7 ? `${idle7} not shot in 7 days` : "all active", `${load}<p class="anan">Sessions / shots fired, sighters and dry-practice calls included. Amber = 7 days or more without a session, red = 14 or more.</p>`);
 }
 function wireSquadAnalysis(v){
   const d = v.querySelector("#sqDisc"); if (d) d.onchange = () => { lsSet("rc-sq-disc", d.value); route(); };
@@ -2444,7 +2860,7 @@ const DISC = {
   "50pr":   {name:"50m Prone",        short:"50m Prone",  geom:"50",  pos:["P"],         perPos:[60],    sub:"60 shots"},
   "300-3p": {name:"300m 3 Positions", short:"300m 3P",    geom:"300", pos:["K","P","S"], perPos:[20,40], sub:"3 × 20 · 3 × 40"},
   "300pr":  {name:"300m Prone",       short:"300m Prone", geom:"300", pos:["P"],         perPos:[60],    sub:"60 shots"},
-  "drill":  {name:"Training drill",   short:"Drill",      geom:null,  pos:null,          perPos:null,    sub:"Set your own shots"}
+  "drill":  {name:"Own format",       short:"Own format",      geom:null,  pos:null,          perPos:null,    sub:"Set your own shots"}
 };
 const discKey = s => DISC[s?.disc] ? s.disc : "300-3p";
 function discOf(s){
@@ -2460,6 +2876,7 @@ const fmtNum = v => Number.isInteger(v) ? String(v) : Number(v).toFixed(1);
 function discLabel(s){
   const d = discOf(s), pp = posOf(s), per = perPosOf(s);
   if (isGroup(s)) return `${d.short} · grouping`;
+  if (isDry(s)) return d.short;
   return `${d.short} · ${pp.length > 1 ? pp.length + " × " + per : per + " shots"}`;
 }
 
@@ -2484,7 +2901,7 @@ function clicksFor(mm){
 }
 
 /* ---- Session kinds ---- */
-const KINDS = [["Practice","Training"],["Match","Match"],["Selection trial","Selection"],["Grouping/zeroing","Grouping prac"]];
+const KINDS = [["Practice","Training"],["Match","Match"],["Selection trial","Selection"],["Grouping/zeroing","Grouping prac"],["Dry practice","Dry prac"]];
 const kindLabel = k => (KINDS.find(x => x[0] === k) || [k, k || "Training"])[1];
 const WELL_CHIPS = ["Natural point of aim","Position","Hold","Trigger","Follow-through","Breathing","Shot plan","Wind reading"];
 const WORK_CHIPS = ["Natural point of aim","Position","Hold","Trigger","Follow-through","Breathing","Shot plan","Wind reading","Time"];
@@ -2499,9 +2916,9 @@ function closeFlow(){ flowResume = null; closeSheet(); }
 function openFlowStep(ctx){
   const s = state.sessions.find(x => x.id === ctx.sid);
   if (!s){ flowResume = null; return route(); }
-  if (ctx.step === 4) return flowReview(ctx);
+  if (ctx.step === 4) return isDry(s) ? flowSubmit(ctx) : flowReview(ctx);
   if (ctx.step === 5) return flowSubmit(ctx);
-  return isGroup(s) ? flowGroups(ctx) : flowSeries(ctx);
+  return isGroup(s) ? flowGroups(ctx) : isDry(s) ? flowDry(ctx) : flowSeries(ctx);
 }
 
 function openLogFlow(shooterId){
@@ -2536,20 +2953,21 @@ function openLogFlow(shooterId){
   fixPer();
   const p = flowSheet(`
     <div class="row"><h2>New session</h2><span class="spacer"></span><button class="ghost" id="lfx">Cancel</button></div>
-    <div class="label" style="margin-top:-8px">Step 1 of 5 · ${esc(shooterLabel(sh))}</div>
+    <div class="label" style="margin-top:-8px" id="lfStepLbl">Step 1 of 5 · ${esc(shooterLabel(sh))}</div>
     <div><div class="flabel">Event</div>
       <div class="tiles" id="lfDisc">${Object.entries(DISC).map(([k,d]) => `<button type="button" class="tile${k==="drill"?" dashed":""}" data-d="${k}"><b>${d.name}</b><span>${d.sub}</span></button>`).join("")}</div></div>
     <div><div class="flabel">Session type</div>
       <div class="seg" id="lfKind">${KINDS.map(([v,l]) => `<button type="button" data-k="${esc(v)}" style="padding:10px 4px;font-size:13px">${l}</button>`).join("")}</div></div>
     <div id="lfOpts" style="display:flex;flex-direction:column;gap:12px"></div>
     <div><div class="flabel" id="lfSprLbl">Shots per series</div><div class="seg" id="lfSpr"></div></div>
+    <div class="hint" id="lfDryTip" hidden><b>Dry practice:</b> no live rounds and no score. On the next screen choose your drills: call shots, NPA check, holding, blank wall, countdown trigger, eyes-closed balance and position build. Your coach sees the results.</div>
     <button type="button" class="rowbtn" id="lfRifle"><span><small>Rifle and sight</small><b style="font-weight:600">${esc(rifleLine(sh))}</b></span><span aria-hidden="true">›</span></button>
-    <details class="more"><summary>Range and conditions (optional)</summary><div class="fields">
+    <details class="more" id="lfMore"><summary>Range and conditions (optional)</summary><div class="fields">
       <div class="field"><label for="lf-range">Range</label><input id="lf-range" value="${esc(f.range)}" placeholder="Range name / firing point"></div>
       <div class="field"><label for="lf-wind">Wind</label><input id="lf-wind" placeholder="e.g. 3 o'clock, 2–4 m/s"></div>
       <div class="field"><label for="lf-light">Light</label><input id="lf-light" placeholder="e.g. bright, overcast"></div>
       <div class="field"><label for="lf-temp">Temperature</label><input id="lf-temp" placeholder="e.g. 24°C"></div></div></details>
-    <div class="label" style="text-align:center;text-transform:none;letter-spacing:0">Event, type and rifle are kept from your last session</div>
+    <div class="label" style="text-align:center;text-transform:none;letter-spacing:0" id="lfKept">Event, type and rifle are kept from your last session</div>
     <button type="button" class="primary big" id="lfStart">Start session</button>
     <div class="err" id="lfErr"></div>`);
   const $p = q => p.querySelector(q);
@@ -2557,19 +2975,24 @@ function openLogFlow(shooterId){
     p.querySelectorAll("#lfDisc .tile").forEach(b => b.setAttribute("aria-pressed", b.dataset.d === f.disc));
     p.querySelectorAll("#lfKind button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === f.kind));
     let h = "";
-    if (f.disc === "300-3p" && !isGroup(f)) h += `
+    if (f.disc === "300-3p" && !noScore(f)) h += `
       <div><div class="flabel">Format</div><div class="seg" id="lfPer">${[20,40].map(v => `<button type="button" data-v="${v}" aria-pressed="${f.perPos===v}">3 × ${v}</button>`).join("")}</div></div>
       <div><div class="flabel">Event</div><div class="seg" id="lfEv">${Object.entries(EVENTS).map(([k,v]) => `<button type="button" data-e="${k}" aria-pressed="${f.event===k}" style="font-size:13px">${v.replace("3P ","")}</button>`).join("")}</div></div>
       ${f.event === "rapid" ? `<div class="field"><label for="lf-tl">Time limit per series (seconds)</label><input id="lf-tl" inputmode="numeric" value="${esc(f.timeLimit ?? "")}" placeholder="as set for your match"></div>` : ""}`;
     if (f.disc === "drill") h += `
       <div><div class="flabel">Target</div><div class="seg" id="lfGeom">${Object.values(GEOMS).map(g => `<button type="button" data-g="${g.key}" aria-pressed="${f.dgeom===g.key}">${g.name}</button>`).sort().reverse().join("")}</div></div>
       <div><div class="flabel">Positions</div><div class="seg" id="lfDpos">${POS.map(([k,nm]) => `<button type="button" data-p="${k}" aria-pressed="${f.dpos.includes(k)}">${nm}</button>`).join("")}</div></div>
-      ${isGroup(f) ? "" : `<div class="field"><label for="lf-per">Shots per position</label><input id="lf-per" inputmode="numeric" value="${esc(f.perPos)}"></div>`}`;
+      ${noScore(f) ? "" : `<div class="field"><label for="lf-per">Shots per position</label><input id="lf-per" inputmode="numeric" value="${esc(f.perPos)}"></div>`}`;
     $p("#lfOpts").innerHTML = h;
     const sprs = isGroup(f) ? [3,5,10,20] : [5,10,20];
     if (!sprs.includes(f.spr)) f.spr = isGroup(f) ? 5 : 10;
     $p("#lfSprLbl").textContent = isGroup(f) ? "Shots per group" : "Shots per series (one target card)";
     $p("#lfSpr").innerHTML = sprs.map(v => `<button type="button" data-s="${v}" aria-pressed="${f.spr===v}">${v}</button>`).join("");
+    $p("#lfSpr").parentElement.hidden = isDry(f);
+    $p("#lfDryTip").hidden = !isDry(f);
+    $p("#lfRifle").hidden = $p("#lfMore").hidden = isDry(f);
+    $p("#lfStepLbl").textContent = `Step 1 of ${isDry(f) ? 3 : 5} · ${shooterLabel(sh)}`;
+    $p("#lfKept").textContent = isDry(f) ? "Event and type are kept from your last session" : "Event, type and rifle are kept from your last session";
     p.querySelectorAll("#lfSpr button").forEach(b => b.onclick = () => { f.spr = +b.dataset.s; drawOpts(); });
     p.querySelectorAll("#lfPer button").forEach(b => b.onclick = () => { f.perPos = +b.dataset.v; drawOpts(); });
     p.querySelectorAll("#lfEv button").forEach(b => b.onclick = () => { f.event = b.dataset.e; drawOpts(); });
@@ -2584,15 +3007,15 @@ function openLogFlow(shooterId){
   $p("#lfRifle").onclick = () => { flowResume = null; openShooterForm(sh); };
   $p("#lfStart").onclick = async () => {
     const err = $p("#lfErr"); err.textContent = "";
-    if (f.disc === "drill" && !isGroup(f) && !(f.perPos > 0)) { err.textContent = "Enter the shots per position."; return; }
+    if (f.disc === "drill" && !noScore(f) && !(f.perPos > 0)) { err.textContent = "Enter the shots per position."; return; }
     const grouping = isGroup(f), id = uid(), now = Date.now();
     const doc = {shooterId, date: today(), kind: f.kind, disc: f.disc,
       perPos: grouping ? f.spr*10 : f.perPos, spr: f.spr,
       dgeom: f.disc === "drill" ? f.dgeom : null, dpos: f.disc === "drill" ? f.dpos : null,
-      event: f.disc === "300-3p" && !grouping ? f.event : "slow",
+      event: f.disc === "300-3p" && !grouping && !isDry(f) ? f.event : "slow",
       timeLimit: f.disc === "300-3p" && f.event === "rapid" && !grouping ? f.timeLimit : null,
       format: f.disc === "300-3p" ? (f.perPos === 40 ? "3x40" : "3x20") : null,
-      group:{K:null,P:null,S:null}, series:{K:[],P:[],S:[]}, x:{K:null,P:null,S:null}, photos:[], plots:[], files:[],
+      group:{K:null,P:null,S:null}, series:{K:[],P:[],S:[]}, x:{K:null,P:null,S:null}, photos:[], plots:[], files:[], calls: isDry(f) ? [] : undefined,
       range: $p("#lf-range").value.trim(), wind: $p("#lf-wind").value.trim(), light: $p("#lf-light").value.trim(), temp: $p("#lf-temp").value.trim(),
       coachRemarks:"", shooterRemarks:"", review:null, createdAt: now, updatedAt: now};
     $p("#lfStart").disabled = true;
@@ -2815,8 +3238,8 @@ function flowReview(ctx){
     <div class="row"><div style="flex:1"><h2>Review</h2><div class="label">Step 4 of 5 · about a minute</div></div></div>
     <div class="card" style="flex-direction:row;align-items:center;gap:12px">
       <div style="flex:1"><div class="label">${esc(discLabel(s))} · ${esc(kindLabel(s.kind))}</div>
-        <div class="num" style="font-size:28px;font-weight:600">${grouping ? (bestG ? bestG.toFixed(1) + " cm" : "—") : fmtNum(c.total)}<span class="muted" style="font-size:14px">${grouping ? " best group" : "/" + c.max}</span></div></div>
-      ${grouping ? "" : `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${posOf(s).map(([k]) => `<span class="pos ${k}">${k} ${fmtNum(c.pos[k].total)}</span>`).join("")}</div>`}
+        <div class="num" style="font-size:28px;font-weight:600">${isDry(s) ? dryN(s).n + '<span class="muted" style="font-size:14px"> ' + esc(dryLine(s).replace(/^\d+ \w+( · )?/, dryN(s).u + "$1")) + "</span>" : grouping ? (bestG ? bestG.toFixed(1) + " cm" : "—") : fmtNum(c.total)}${isDry(s) ? "" : `<span class="muted" style="font-size:14px">${grouping ? " best group" : "/" + c.max}</span>`}</div></div>
+      ${noScore(s) ? "" : `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${posOf(s).map(([k]) => `<span class="pos ${k}">${k} ${fmtNum(c.pos[k].total)}</span>`).join("")}</div>`}
     </div>
     <div class="reviewq" style="display:flex;flex-direction:column;gap:6px"><label for="rq1" style="font-weight:600">What went well?</label>
       <div class="chips" data-for="rq1">${WELL_CHIPS.map(x => `<button type="button">${x}</button>`).join("")}</div>
@@ -2847,24 +3270,27 @@ function flowSubmit(ctx){
   const c = calc(s), grouping = isGroup(s);
   const nShots = (s.plots||[]).filter(pl => pl.sh?.length).length + (s.photos||[]).filter(ph => ph.an?.shots?.length).length;
   const p = flowSheet(`
-    <div class="row"><div style="flex:1"><h2>${MODE === "coach" ? "Saved" : "Submit"}</h2><div class="label">Step 5 of 5</div></div></div>
+    <div class="row"><div style="flex:1"><h2>${MODE === "coach" ? "Saved" : "Submit"}</h2><div class="label">${isDry(s) ? "Step 3 of 3" : "Step 5 of 5"}</div></div></div>
     <div class="row" style="flex-wrap:nowrap"><svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="var(--good)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg>
       <div><h1 style="font-size:26px">Session saved</h1><div class="muted" style="font-size:14px">${MODE === "coach" ? "In this squad record." : "On this phone. Send it to your coach now or later."}</div></div></div>
     <div class="card" style="gap:6px"><div class="row"><b style="flex:1">${esc(discLabel(s))} · ${esc(kindLabel(s.kind))}</b>
-      <span class="num" style="font-size:22px;font-weight:600">${grouping ? (bestGroupCm([s]) ? bestGroupCm([s]).toFixed(1) + " cm" : "—") : fmtNum(c.total) + `<span class="muted" style="font-size:13px">/${c.max}</span>`}</span></div>
-      ${grouping ? "" : `<div class="label">${posOf(s).map(([k,nm]) => `${nm} ${fmtNum(c.pos[k].total)}`).join(" · ")}</div>`}</div>
+      <span class="num" style="font-size:22px;font-weight:600">${isDry(s) ? dryN(s).n + '<span class="muted" style="font-size:13px"> ' + dryN(s).u + '</span>' : grouping ? (bestGroupCm([s]) ? bestGroupCm([s]).toFixed(1) + " cm" : "—") : fmtNum(c.total) + `<span class="muted" style="font-size:13px">/${c.max}</span>`}</span></div>
+      ${isDry(s) ? `<div class="label">${esc(dryLine(s))}</div>${DRILLS.some(D => drillsOf(s, D.k).length) ? `<div class="label" style="text-transform:none;letter-spacing:0">${DRILLS.filter(D => drillsOf(s, D.k).length).map(D => esc(D.name)).join(" · ")}</div>` : ""}
+      </div><div class="field"><label for="sbNote">Notes (optional)</label><textarea id="sbNote" rows="2" placeholder="How it felt, what to work on">${esc(s.shooterRemarks || "")}</textarea></div><div hidden>` : grouping ? "" : `<div class="label">${posOf(s).map(([k,nm]) => `${nm} ${fmtNum(c.pos[k].total)}`).join(" · ")}</div>`}</div>
     ${MODE === "coach" ? "" : `<div class="card" style="gap:6px;font-size:15px">
-      <div>✓ Scores, conditions and review</div>
-      <div>${nShots ? `✓ Shot positions from ${nShots} card${nShots>1?"s":""}` : "No shot positions (no photo or plot)"}</div>
+      <div>✓ ${isDry(s) ? "Drills and notes" : "Scores, conditions and review"}</div>
+      <div>${isDry(s) ? `✓ ${[callsOf(s).length ? callsOf(s).length + " called shots" : "", (s.drills||[]).length ? s.drills.length + " drill" + (s.drills.length === 1 ? "" : "s") : ""].filter(Boolean).join(" · ") || "Nothing recorded"}` : nShots ? `✓ Shot positions from ${nShots} card${nShots>1?"s":""}` : "No shot positions (no photo or plot)"}</div>
       ${(s.files||[]).length ? `<div class="muted">Electronic target sheets stay on your phone: show them to your coach.</div>` : ""}</div>
     <div class="hint">No signal? The session waits on your phone and shows <b>Not sent</b> until you submit.</div>`}
     ${MODE === "coach" ? `<button type="button" class="primary big" id="sbDone">Done</button>` :
       `<button type="button" class="primary big" id="sbSend">Submit to coach</button><button type="button" class="ghost" id="sbLater" style="justify-content:center">Submit later</button>`}`);
   const $p = q => p.querySelector(q);
-  const done = () => { flowResume = null; $("#sheetRoot").innerHTML = ""; if (MODE === "shooter") uiTab = "today"; route(); };
+  const saveNote = async () => { const el = $p("#sbNote"); if (!el) return; const v = el.value.trim(); if (v === (s.shooterRemarks || "")) return;
+    try { await state.db.collection("sessions").doc(ctx.sid).update({shooterRemarks: v, updatedAt: Date.now()}); } catch(e){} };
+  const done = async () => { await saveNote(); flowResume = null; $("#sheetRoot").innerHTML = ""; if (MODE === "shooter") uiTab = "today"; route(); };
   if ($p("#sbDone")) $p("#sbDone").onclick = done;
   if ($p("#sbLater")) $p("#sbLater").onclick = done;
-  if ($p("#sbSend")) $p("#sbSend").onclick = () => { flowResume = null; $("#sheetRoot").innerHTML = ""; if (MODE === "shooter") uiTab = "today"; submitToCoach(ctx.sid); };
+  if ($p("#sbSend")) $p("#sbSend").onclick = async () => { await saveNote(); flowResume = null; $("#sheetRoot").innerHTML = ""; if (MODE === "shooter") uiTab = "today"; submitToCoach(ctx.sid); };
 }
 
 const camIcon = () => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>`;
@@ -2948,7 +3374,12 @@ async function importPayload(p, meta){
     perPos: Number(p.pp) || null, dgeom: p.dg || null, dpos: p.dp || null, event: p.ev || "slow", timeLimit: p.tl ?? null,
     format: p.f || null, spr: Number(p.spr) || 10, group: p.g || {K:null,P:null,S:null}, series, bad: bad.length ? bad : undefined, x: p.x || {K:null,P:null,S:null},
     range: p.r || "", wind: p.w || "", light: p.l || "", temp: p.t || "", shooterRemarks: p.m || "", coachRemarks: old?.coachRemarks || p.c || "",
-    review: p.rv || null, photos: [], plots, files: [], links: (meta?.links && meta.links.length) ? meta.links : (old?.links || []),
+    review: p.rv || null, photos: [], plots, files: [], calls: Array.isArray(p.dc) ? p.dc.filter(q => Array.isArray(q) && ["K","P","S"].includes(q[0])).map(q => ({p: q[0], x: Number(q[1]), y: Number(q[2]), nc: q[3] ? 1 : undefined, t: Number.isFinite(q[4]) ? q[4]*1000 : undefined})) : undefined,
+    callsAll: isDry({kind: p.k}) && Number.isFinite(p.dt) ? p.dt : undefined,
+    drills: Array.isArray(p.dd) ? p.dd.filter(d => d && DRILLS.some(D => D.k === d.k) && ["K","P","S"].includes(d.p)).map((d,i) => { const o = {id: "imp" + i, k: d.k, p: d.p};
+      for (const f of ["eyes","sec","reps","rest","done","n","nc","from","ok","down","hold"]) if (Number.isFinite(Number(d[f]))) o[f] = Number(d[f]);
+      if (WALL_ST[d.stage]) o.stage = d.stage; if (Array.isArray(d.pts)) o.pts = d.pts.map(q => ({x: Number(q[0]), y: Number(q[1])}));
+      if (Array.isArray(d.r)) o.r = d.r.map(Number); if (Array.isArray(d.t)) o.t = d.t.map(Number).filter(Number.isFinite); return o; }) : undefined, links: (meta?.links && meta.links.length) ? meta.links : (old?.links || []),
     source: {kind:"shooter", submittedAt: meta?.submittedAt || null, verified},
     createdAt: old?.createdAt || Date.now(), updatedAt: p.u || Date.now(), syncedAt: Date.now(), iv: IMPORT_V, av: Number(p.av) || 0, subAt: meta?.submittedAt || null};
   if (old){   // keep what the coach added on this device
@@ -3151,7 +3582,7 @@ async function buildFeedback(s){
   const code = sh.coachCode || (sh.serviceNo && sh.mobile ? await codeFor(sh.serviceNo, sh.mobile) : "");
   const sid = String(s.id).startsWith("sync-") ? String(s.id).slice(5) : String(s.id);
   const c = String(s.coachRemarks || "").trim(), at = Date.now();
-  const total = isGroup(s) ? "Grouping prac" : fmtNum(calc(s).total) + "/" + calc(s).max;
+  const total = isGroup(s) ? "Grouping prac" : isDry(s) ? "Dry practice · " + dryLine(s) : fmtNum(calc(s).total) + "/" + calc(s).max;
   const p = {v:1, sid, i: sh.serviceNo || "", n: sh.name || "", d: s.date, e: discLabel(s), t: total, c, at, h: await fbHash(code, sid, at, c)};
   const link = SHOOTER_URL + "#fb=RCF1." + b64url(JSON.stringify(p));
   const text = `🎯 Range Card · Coach feedback\n${sh.name || "Shooter"} · ${discLabel(s)} · ${fmtDate(s.date)} · ${total}\n\n${c}\n\nTap to add it to Range Card:\n${link}\n\niPhone: copy this whole message, open Range Card from the home screen, then tap Coach feedback › Paste.`;
@@ -3161,7 +3592,7 @@ async function openFeedbackSheet(sessionId, toSend){
   const s = state.sessions.find(x => x.id === sessionId); if (!s) return;
   const sh = shooterById(s.shooterId) || {};
   const head = `<div class="row"><h2>Coach feedback</h2><span class="spacer"></span><button id="fbX">Close</button></div>
-    <p class="muted" style="margin:0">${esc(sh.name || "Shooter")} · ${esc(discLabel(s))} · ${esc(fmtDate(s.date))} · ${isGroup(s) ? "Grouping prac" : esc(fmtNum(calc(s).total)) + "/" + calc(s).max}</p>`;
+    <p class="muted" style="margin:0">${esc(sh.name || "Shooter")} · ${esc(discLabel(s))} · ${esc(fmtDate(s.date))} · ${isGroup(s) ? "Grouping prac" : isDry(s) ? "Dry practice · " + esc(dryLine(s)) : esc(fmtNum(calc(s).total)) + "/" + calc(s).max}</p>`;
   if (!toSend || !String(s.coachRemarks || "").trim()) {
     sheet(head + `<div class="field full"><label for="fbTxt">Feedback for the shooter</label><textarea id="fbTxt" rows="6" placeholder="What went well, what to fix, what to practise next">${esc(s.coachRemarks || "")}</textarea></div>
       <button class="primary" id="fbSave">Save and continue</button><div class="msg" id="fbMsg" aria-live="polite"></div>`);
