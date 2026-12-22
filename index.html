@@ -178,6 +178,8 @@ table.series tr.grand td{font-weight:700;background:var(--soft)}
 .drrate button{min-height:52px;font-size:20px}.drsum{display:flex;flex-direction:column;gap:6px;font-size:14px}
 .nextbar{display:flex;flex-direction:column;gap:3px;background:#ecfdf5;border:1px solid #86efac;border-radius:10px;padding:10px 12px;font-size:14px;color:#14532d}
 .srctag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);white-space:normal;line-height:1.3}
+.rvbox{display:flex;flex-direction:column;gap:8px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 7%,var(--surface));border-radius:10px;padding:10px 12px}.rvitem{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:8px}.rvrel{display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--line);padding-top:8px}.rvrel select{width:auto;min-height:34px;padding:4px 8px}.rvlane{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13.5px;align-items:baseline}.rvlane .linkbtn{font-size:13px}.dupbox{display:flex;flex-direction:column;gap:8px;font-size:14px;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
+.srctag.range{color:#b45309;border-color:#fcd34d;background:#fffbeb}.rngchip{color:#b45309;border-color:#fcd34d}.rngline{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .srctag svg{width:13px;height:13px}.srctag.screen{color:#0e7490;border-color:#67e8f9;background:#ecfeff}.srctag.card{color:#7c3aed;border-color:#c4b5fd;background:#f5f3ff}
 #tgtWrap svg [data-shot]{cursor:grab}
 .readbox{display:flex;flex-direction:column;gap:8px;background:var(--soft);border-radius:10px;padding:10px 12px}
@@ -518,7 +520,7 @@ function renderSquad(){
       <div><div class="label">Sessions this month</div><div class="v">${thisMonth}</div></div>
       <div><div class="label">Target photos</div><div class="v">${photos}</div></div>
     </div>
-    ${MODE === "coach" ? syncCard() : unsentBanner()}
+    ${MODE === "coach" ? syncCard() + rangeCard() : unsentBanner()}
     ${MODE === "coach" && shooters.length ? `<div class="appsum"><b>App version</b> · <span class="appv ok">${appStats.up} up to date</span> · <span class="appv old">${appStats.old} on an old app</span> · ${appStats.none} not submitted yet<br><span class="muted">From each shooter's last submitted session. A shooter shows as up to date after they submit once from the new version.</span></div>` : ""}
     ${shooters.length ? `<div class="list">${rows}</div>` : `
       <div class="card">
@@ -546,7 +548,7 @@ function renderSquad(){
   wireBackup();
   const qp = $("#quickPlot"); if (qp) qp.onclick = () => quickPlot();
   wireCsv();
-  const sn = $("#syncNow"); if (sn) sn.onclick = () => syncFromTally(true);
+  const sn = $("#syncNow"); if (sn) sn.onclick = () => syncFromTally(true); if (MODE === "coach") wireRangeCard();
   const sset = $("#syncSet"); if (sset) sset.onclick = openSyncSettings;
   const bb = $("#bkNow"); if (bb) bb.onclick = exportBackup;
 }
@@ -655,6 +657,8 @@ function renderShooter(id){
   v.querySelectorAll("[data-plot]").forEach(b => b.onclick = () => openPlotter(b.dataset.plot, b.dataset.pp, b.dataset.ps !== undefined ? +b.dataset.ps : undefined));
   v.querySelectorAll("[data-mv]").forEach(sel => sel.onchange = () => { const [P, S] = sel.value.split(":"); moveAuto(sel.dataset.mv, sel.dataset.key, P, +S); });
   v.querySelectorAll("[data-send]").forEach(b => b.onclick = () => submitToCoach(b.dataset.send));
+  v.querySelectorAll("[data-rpdf]").forEach(b => b.onclick = () => openRangePdf(b.dataset.rpdf));
+  wireDup(v);
   v.querySelectorAll("[data-an]").forEach(b => b.onclick = (e) => { e.preventDefault(); openAnalyser(b.dataset.an, +b.dataset.i); });
   v.querySelectorAll("#patSeg button").forEach(b => b.onclick = () => { patFilter = b.dataset.p; renderShooter(id); });
   v.querySelectorAll("#patView button").forEach(b => b.onclick = () => { patView = b.dataset.v; renderShooter(id); });
@@ -681,9 +685,9 @@ function sessionBlock(s, idx){
   }).join("");
   const grp = POS.filter(([k]) => s.group?.[k]).map(([k,nm]) => `<span class="pos ${k}">${k}</span> <b class="num">${s.group[k]} cm</b>`).join(" &nbsp; ");
   const cond = [evOf(s) === "rapid" && s.timeLimit ? `Time limit ${s.timeLimit} s per series` : "", s.range, s.wind && "Wind "+s.wind, s.light && "Light "+s.light, s.temp && s.temp].filter(Boolean).join(" · ");
-  return `<details class="sess" ${idx===0?"open":""}>
+  return `<details class="sess" ${idx===0 || dupsOf(s).length ? "open" : ""}>
     <summary>
-      <span><b>${esc(fmtDate(s.date))}</b> <span class="chip">${esc(discLabel(s))}</span>${discKey(s) === "300-3p" && evOf(s) === "rapid" ? ` <span class="chip evchip rapid">Mil Rapid</span>` : ""} <span class="chip">${esc(kindLabel(s.kind))}</span>${sprOf(s)!==10 && !isDry(s) ? ` <span class="chip">${sprOf(s)}-shot series</span>` : ""}${MODE === "coach" ? (s.source?.kind === "shooter" ? ` <span class="chip srcchip">From shooter${s.source.verified ? " ✓" : ""}</span>` : "") : (s.sentAt && (s.updatedAt||0) <= s.sentAt + 5000 ? ` <span class="chip" style="color:var(--good);border-color:var(--good)">Sent</span>` : ` <span class="chip" style="color:var(--warn);border-color:var(--warn)">Not sent</span>`)}</span>
+      <span><b>${esc(fmtDate(s.date))}</b> <span class="chip">${esc(discLabel(s))}</span>${discKey(s) === "300-3p" && evOf(s) === "rapid" ? ` <span class="chip evchip rapid">Mil Rapid</span>` : ""} <span class="chip">${esc(kindLabel(s.kind))}</span>${s.source?.kind === "range" ? ` <span class="chip rngchip">Range</span>` : ""}${sprOf(s)!==10 && !isDry(s) ? ` <span class="chip">${sprOf(s)}-shot series</span>` : ""}${MODE === "coach" ? (s.source?.kind === "shooter" ? ` <span class="chip srcchip">From shooter${s.source.verified ? " ✓" : ""}</span>` : "") : (s.sentAt && (s.updatedAt||0) <= s.sentAt + 5000 ? ` <span class="chip" style="color:var(--good);border-color:var(--good)">Sent</span>` : ` <span class="chip" style="color:var(--warn);border-color:var(--warn)">Not sent</span>`)}</span>
       <span class="num" style="grid-row:1/3;align-self:center;text-align:right"><b style="font-size:20px">${isDry(s) ? dryN(s).n : isGroup(s) ? "—" : fmtNum(c.total)}</b><span class="muted">${isDry(s) ? " " + dryN(s).u : "/" + c.max}</span>${isDry(s) ? "" : `<br><span class="label">${c.x} inner 10s</span>`}</span>
       <span class="muted num" style="font-size:13px">${isDry(s) ? esc(callsOf(s).length ? dryLine(s).replace(/^[^·]*· /, "") : DRILLS.filter(D => drillsOf(s, D.k).length).map(D => D.name).join(" · ")) : isGroup(s) && POS.some(([k]) => s.group?.[k]) ? "Group " + POS.filter(([k]) => s.group?.[k]).map(([k]) => `${k} ${s.group[k]} cm`).join(" · ") : posOf(s).map(([k]) => `${k} ${fmtNum(c.pos[k].total)}`).join(" · ")}${s.photos?.length ? ` · ${s.photos.length} photo${s.photos.length>1?"s":""}`:""}${s.links?.length ? ` · ${s.links.length} photo link${s.links.length>1?"s":""}`:""}</span>
       ${s.photos?.length ? `<span class="mini">${s.photos.slice(0,6).map(p=>`<img src="${imgSrc(esc(p.id))}" alt="" loading="lazy">`).join("")}</span>` : ""}
@@ -692,6 +696,7 @@ function sessionBlock(s, idx){
       ${isDry(s) ? dryBlock(s) : `<div class="grid-scroll"><table class="series"><thead><tr><th></th>${head}<th>TOTAL</th><th>X</th></tr></thead>
         <tbody>${rows}<tr class="grand"><td colspan="${n+1}" style="text-align:right">GRAND TOTAL</td><td>${fmtNum(c.total)}</td><td>${c.x}</td></tr></tbody></table></div>`}
       ${cond ? `<div class="muted" style="font-size:13px">${esc(cond)}</div>` : ""}
+      ${s.source?.kind === "range" ? `<div class="rngline"><span class="srctag range">Electronic target</span><span class="muted" style="font-size:13px;flex:1 1 160px">${esc([s.source.relay && "Relay " + s.source.relay, s.source.lane && "Lane " + s.source.lane, s.source.time, s.source.comp, s.source.org].filter(Boolean).join(" · "))}</span>${s.source.pdf ? `<button type="button" data-rpdf="${esc(s.id)}">Result PDF</button>` : ""}</div>${dupBox(s)}` : ""}
       ${isDry(s) ? "" : cardStrip(s)}
       ${isDry(s) ? "" : plotsBlock(s)}
       ${photos ? `<div class="thumbs">${photos}</div>` : ""}
@@ -723,6 +728,7 @@ function askDeleteSession(btn){
   holder.querySelector("#cYes").onclick = async () => {
     const s = state.sessions.find(x=>x.id===id);
     try {
+      if (s?.source?.kind === "range" && s.source.rid) rngDismiss(s.source.rid);
       await state.db.collection("sessions").doc(id).delete();
       if (state.assets) for (const p of (s?.photos||[])) { try { await state.assets.delete(p.id); } catch(e){} }
       if (state.assets) for (const pl of (s?.plots||[])) if (pl.img) { try { await state.assets.delete(pl.img); } catch(e){} }
@@ -1914,7 +1920,7 @@ const plotShots = s => (s.plots||[]).map(pl => ({...pl, st: stats((pl.sh||[]).ma
 const srcLabel = pl => { const k = pl.src || (pl.imported ? "" : "hand");
   if (pl.doubt) return "Card photo: too many shots, not used";
   const ck = pl.chk && pl.chk.screen !== null && pl.chk.screen !== undefined ? (pl.chk.fin !== null && Math.abs(Number(pl.chk.fin) - Number(pl.chk.screen)) < 0.05 ? " ✓" : ` · screen ${pl.chk.screen}`) : "";
-  return k === "screen" ? (pl.ed ? "Read from screen, corrected" : "Read from screen") + ck : k === "card" ? "Photo of card" : k === "hand" ? "Plotted by hand" : ""; };
+  return k === "range" ? "Electronic target" : k === "screen" ? (pl.ed ? "Read from screen, corrected" : "Read from screen") + ck : k === "card" ? "Photo of card" : k === "hand" ? "Plotted by hand" : ""; };
 const srcChip = pl => { const t = srcLabel(pl); return t ? `<span class="srctag ${esc(pl.src || "hand")}">${pl.img ? camIcon() : ""}${esc(t)}</span>` : ""; };
 function screenCard(ss){   // how well screen photos were read: first reading vs the total typed from the screen
   const rows = []; ss.forEach(s => (s.plots||[]).forEach(pl => { if (pl.src === "screen") rows.push({s, pl}); }));
@@ -2501,9 +2507,9 @@ function sessionPayload(s, prec, lite){   // lite = most recent calls per positi
   const sh = shooterById(s.shooterId) || {};
   const r = v => Math.round(v*prec)/prec;
   const a = (s.photos||[]).filter(p => p.an?.ppm && p.an.shots?.length).map(p => ({p: p.pos||"-", s: Number.isInteger(p.series) ? p.series : null, src:"c", sh: anToMm(p.an).map(q => [r(q.x), r(q.y)])}))
-    .concat((s.plots||[]).filter(pl => pl.sh?.length).map(pl => ({p: pl.p, s: pl.s, src: pl.src === "screen" ? (pl.ed ? "se" : "s") : pl.src === "card" ? "c" : pl.imported && !pl.src ? undefined : "h", ck: pl.chk && pl.chk.screen !== null && pl.chk.screen !== undefined ? [pl.chk.read, pl.chk.screen, pl.chk.fin] : undefined, sh: pl.sh.map(q => [r(q.x), r(q.y)])})));
+    .concat((s.plots||[]).filter(pl => pl.sh?.length).map(pl => ({p: pl.p, s: pl.s, src: pl.src === "screen" ? (pl.ed ? "se" : "s") : pl.src === "card" ? "c" : pl.src === "range" ? "r" : pl.imported && !pl.src ? undefined : "h", ck: pl.chk && pl.chk.screen !== null && pl.chk.screen !== undefined ? [pl.chk.read, pl.chk.screen, pl.chk.fin] : undefined, sh: pl.sh.map(q => [r(q.x), r(q.y)])})));
   return {v:2, dk:discKey(s), pp:perPosOf(s), dg:s.dgeom||null, dp:s.dpos||null, rv:s.review||null, mb:sh.mobile||"", sid:s.id, u:s.updatedAt||Date.now(), shId:sh.id, n:sh.name||"", i:sh.serviceNo||"", rf:sh.rifle||"",
-    d:s.date, k:s.kind, ev:evOf(s), tl:s.timeLimit ?? null, f:s.format, spr:sprOf(s), g:s.group, cd:(shooterById(s.shooterId)||{}).coachCode||"", s:s.series, x:s.x, r:s.range, w:s.wind, l:s.light, t:s.temp, m:s.shooterRemarks, c:s.coachRemarks, a, av: APP_BUILD, dc: isDry(s) ? (lite ? POS.flatMap(([P]) => (s.calls||[]).filter(q => q.p === P).slice(-lite)).map(q => [q.p, r(q.x), r(q.y), q.nc ? 1 : 0])
+    d:s.date, k:s.kind, rg: s.source?.kind === "range" ? s.source.rid : undefined, ev:evOf(s), tl:s.timeLimit ?? null, f:s.format, spr:sprOf(s), g:s.group, cd:(shooterById(s.shooterId)||{}).coachCode||"", s:s.series, x:s.x, r:s.range, w:s.wind, l:s.light, t:s.temp, m:s.shooterRemarks, c:s.coachRemarks, a, av: APP_BUILD, dc: isDry(s) ? (lite ? POS.flatMap(([P]) => (s.calls||[]).filter(q => q.p === P).slice(-lite)).map(q => [q.p, r(q.x), r(q.y), q.nc ? 1 : 0])
       : (s.calls||[]).map((q,i,arr) => [q.p, r(q.x), r(q.y), q.nc ? 1 : 0, q.t && arr[0].t ? Math.round((q.t - arr[0].t)/1000) : null])) : undefined,
     dt: isDry(s) && lite ? (s.calls||[]).length : undefined,
     dd: isDry(s) && (s.drills||[]).length ? s.drills.map(d => { const o = {k: d.k, p: d.p}; for (const f of ["eyes","sec","reps","rest","done","stage","n","nc","from","ok","down","hold"]) if (d[f] !== undefined) o[f] = d[f];
@@ -2563,16 +2569,15 @@ function showUpdateBar(){
   b.onclick = () => location.reload(); document.body.appendChild(b);
 }
 /* ---- what's new: shown once after an update ---- */
-const APP_VERSION = "2026-12-19";   // What's new text version: change only when there is something to announce
-const APP_BUILD = 21;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
+const APP_VERSION = "2026-12-22";   // What's new text version: change only when there is something to announce
+const APP_BUILD = 22;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
 const WHATS_NEW = {
-  shooter: ["<b>Dry practice:</b> a new session type. Choose Dry prac when you start a session, then pick your drills.",
-            "<b>Call shots:</b> after every dry shot, tap where the sights were when the shot broke.",
-            "<b>Drills with timer and voice:</b> NPA check, holding, blank wall · dot · target, countdown trigger, eyes-closed balance and position build. Turn the volume up (on iPhone, switch off silent mode).",
-            "<b>Training drill</b> is now called <b>Own format</b>."],
-  coach:   ["<b>Dry practice:</b> shooters' shot calls and drills arrive with their sessions, in one Dry practice card.",
-            "<b>Analysis cards fold:</b> each card shows a one-line headline. Tap to open.",
-            "<b>Training load</b> now counts dry-practice calls."]
+  shooter: ["<b>Results from the range:</b> when the range manager uploads the electronic target results, your score arrives in Range Card by itself, with every shot on the target. Open Range Card with internet on.",
+            "<b>Result PDF:</b> open the session and tap Result PDF to see your official result sheet.",
+            "Range results are already with your coach. Add your remarks and submit only if you want to."],
+  coach:   ["<b>Range results:</b> sign in once on the Squad page. Every result the range manager uploads goes to its shooter by itself, and arrives here with every shot and the result PDF.",
+            "<b>To check:</b> when the app is not sure who a result belongs to (no name on the sheet, two shooters with the same name, a near spelling), it comes only to you. Choose the shooter and it is delivered.",
+            "<b>Each relay</b> can be set to Match, Selection or Training for every shooter at once. Wrong shooter? Take it back and send it to the right one."]
 };
 /* ---- coach analysis (RC Coach): fatigue, points lost, zero by position, flyers, sighters, match vs training, 10s, squad table, training load ---- */
 const PCOL = {K:"--k", P:"--p", S:"--s"};
@@ -3348,7 +3353,7 @@ async function importPayload(p, meta){
       coachCode: p.cd || "", approved: true, fromShooter: true, createdAt: Date.now(), updatedAt: Date.now()};
     const {id: _drop, ...rest} = sh; await state.db.collection("shooters").doc(id).set(rest);
   }
-  const sid = "sync-" + String(p.sid).replace(/[^a-z0-9]/gi,"").slice(0,32);
+  const sid = p.rg ? rngId(p.rg) : "sync-" + String(p.sid).replace(/[^a-z0-9]/gi,"").slice(0,32);
   const old = state.sessions.find(x => x.id === sid);
   const IMPORT_V = 2;   // 2: screen readings take their own series; doubtful card readings never move them
   if (old && (old.updatedAt || 0) >= (p.u || 0) && (old.iv || 0) >= IMPORT_V) {
@@ -3365,7 +3370,7 @@ async function importPayload(p, meta){
     const P = ["K","P","S"].includes(g.p) ? g.p : "P"; used[P] = used[P] || new Set();
     let s = Number.isInteger(g.s) ? g.s : 0;
     if (s < 0) s = -1; else if (!isDoubt(g)) { while (used[P].has(s)) s++; used[P].add(s); }
-    const src = g.src === "s" || g.src === "se" ? "screen" : g.src === "c" ? "card" : g.src === "h" ? "hand" : undefined;
+    const src = g.src === "s" || g.src === "se" ? "screen" : g.src === "c" ? "card" : g.src === "h" ? "hand" : g.src === "r" ? "range" : undefined;
     const chk = Array.isArray(g.ck) ? {read: Number(g.ck[0]), screen: Number(g.ck[1]), fin: g.ck[2] ?? null} : undefined;
     const doubt = src === "card" && g.sh.length > sprP ? true : undefined;
     return {p:P, s, sh: g.sh.map(([x,y]) => ({x:Number(x), y:Number(y)})), imported:true, src, ed: g.src === "se" || undefined, chk, doubt};
@@ -3382,6 +3387,10 @@ async function importPayload(p, meta){
       if (Array.isArray(d.r)) o.r = d.r.map(Number); if (Array.isArray(d.t)) o.t = d.t.map(Number).filter(Number.isFinite); return o; }) : undefined, links: (meta?.links && meta.links.length) ? meta.links : (old?.links || []),
     source: {kind:"shooter", submittedAt: meta?.submittedAt || null, verified},
     createdAt: old?.createdAt || Date.now(), updatedAt: p.u || Date.now(), syncedAt: Date.now(), iv: IMPORT_V, av: Number(p.av) || 0, subAt: meta?.submittedAt || null};
+  if (old?.source?.kind === "range"){   // electronic target result already here from the Range Manager: its scores and shots stay
+    for (const k of RNG_KEEP) doc[k] = old[k];
+    doc.plots = [...(old.plots||[]).filter(pl => pl.src === "range"), ...doc.plots.filter(pl => pl.src !== "range" && !(old.plots||[]).some(q => q.src === "range" && q.p === pl.p && q.s === pl.s))];
+  }
   if (old){   // keep what the coach added on this device
     for (const k of ["feedback", "fbSentAt", "fbAt", "coachSeen"]) if (old[k] !== undefined && doc[k] === undefined) doc[k] = old[k];
     const mine = (old.plots||[]).filter(pl => !pl.imported && !pl.auto);
@@ -3689,6 +3698,315 @@ async function checkFbHash(){
 }
 window.addEventListener("hashchange", () => { if (state.ready) checkFbHash(); });
 
+/* ---- range results: Range Manager → Firebase → shooter app and RC Coach (REST calls, no SDK) ---- */
+const FB = {key: "AIzaSyDFk_1GQGPzVLBz651riRVX1wjjKTl1RJo", pid: "range-card-kt-261222"};
+const FS_URL = "https://firestore.googleapis.com/v1/projects/" + FB.pid + "/databases/(default)/documents";
+async function inboxKey(id, code){   // each shooter's private results box: from Shooter ID + approval code
+  const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("RCIN|5c0e93a1d7b4|" + normId(id) + "|" + String(code || "").toUpperCase())));
+  return Array.from(b.slice(0, 16), x => x.toString(16).padStart(2, "0")).join("");
+}
+const fsStr = (d, k) => d?.fields?.[k]?.stringValue ?? "";
+const netErr = e => e instanceof TypeError ? "no internet connection" : (e?.message || String(e));
+const fsHead = tok => tok ? {Authorization: "Bearer " + tok} : {};
+async function fsGet(path, tok){ const r = await fetch(FS_URL + "/" + path, {headers: fsHead(tok)}); if (r.status === 404) return null; if (!r.ok) throw new Error("server said " + r.status); return r.json(); }
+async function fsList(path, tok){
+  let out = [], pt = "";
+  for (let i = 0; i < 30; i++) {
+    const r = await fetch(FS_URL + "/" + path + "?pageSize=300" + (pt ? "&pageToken=" + encodeURIComponent(pt) : ""), {headers: fsHead(tok)});
+    if (!r.ok) throw new Error("server said " + r.status);
+    const d = await r.json(); out = out.concat(d.documents || []); pt = d.nextPageToken; if (!pt) break;
+  }
+  return out;
+}
+const fsVal = v => typeof v === "number" ? {integerValue: String(Math.round(v))} : {stringValue: String(v ?? "")};
+async function fsPatch(path, obj, tok){
+  const r = await fetch(FS_URL + "/" + path, {method: "PATCH", headers: {"Content-Type": "application/json", ...fsHead(tok)}, body: JSON.stringify({fields: Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, fsVal(v)]))})});
+  if (!r.ok) throw new Error(r.status === 403 ? "this login is not allowed to do that" : "server said " + r.status);
+}
+async function fsDel(path, tok){ const r = await fetch(FS_URL + "/" + path, {method: "DELETE", headers: fsHead(tok)}); if (!r.ok && r.status !== 404) throw new Error("server said " + r.status); }
+const rngDate = d => { const m = String(d || "").match(/(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : today(); };
+const RNG_KEEP = ["date","disc","perPos","dgeom","dpos","event","timeLimit","format","spr","series","x","bad","source","rngAt","createdAt"];
+const rngId = rid => "rng-" + String(rid).replace(/[^a-z0-9-]/gi, "").slice(0, 60);
+// one Range Manager result → a session (keeps remarks, review and feedback already on the old one)
+function rangeSession(j, shooterId, old){
+  const ser = (j.ser || []).filter(z => z && ["K","P","S"].includes(z.p) && Array.isArray(z.sh));
+  const main = ser.filter(z => !z.sg), PK = ["K","P","S"].filter(p => main.some(z => z.p === p));
+  const ev = String(j.ev || "300"), dec = ev === "10";
+  const disc = ev === "10" ? "10ar" : ev === "50" ? (PK.length > 1 ? "50-3p" : "50pr") : (PK.length > 1 ? "300-3p" : "300pr");
+  const per = {}; main.forEach(z => { per[z.p] = (per[z.p] || 0) + z.sh.length; });
+  const perPos = Math.max(10, Math.ceil(Math.max(0, ...Object.values(per)) / 10) * 10);
+  const series = {K: [], P: [], S: []}, x = {K: null, P: null, S: null}, plots = [], cnt = {};
+  for (const p of PK) { const zs = main.filter(z => z.p === p);
+    zs.forEach((z, i) => { series[p][i] = dec ? Math.round(z.sh.reduce((a, q) => a + Number(q[1] || 0), 0) * 10) / 10 : Number.isFinite(Number(z.t)) && z.t !== null ? Number(z.t) : z.sh.reduce((a, q) => a + Math.floor(Number(q[1] || 0)), 0); });
+    x[p] = zs.reduce((a, z) => a + (Number(z.x) || 0), 0); }
+  for (const z of ser) {
+    const sh = z.sh.filter(q => Number.isFinite(q[3]) && Number.isFinite(q[4])).map(q => ({x: q[3], y: q[4]}));
+    const s = z.sg ? -1 : (cnt[z.p] = (cnt[z.p] ?? -1) + 1); if (!sh.length) continue;
+    const same = plots.find(pl => pl.p === z.p && pl.s === s); if (same) same.sh.push(...sh); else plots.push({p: z.p, s, sh, src: "range", imported: true}); }
+  const base = {shooterId, date: rngDate(j.d), kind: KINDS.some(k => k[0] === j.k) ? j.k : "Match", disc, perPos, dgeom: null, dpos: null, event: "slow", timeLimit: null,
+    format: disc === "300-3p" ? (perPos === 40 ? "3x40" : "3x20") : null, spr: 10, series, x, range: j.club || "",
+    source: {kind: "range", rid: j.rid, relay: j.relay || "", lane: j.lane || "", comp: j.comp || "", org: j.org || "", time: j.time || "", sheet: j.sn || "", pdf: !!j.pdf}, rngAt: Number(j.at) || Date.now()};
+  if (old) {
+    const keep = (old.plots || []).filter(pl => pl.src !== "range" && !plots.some(q => q.p === pl.p && q.s === pl.s));
+    return {...Object.fromEntries(Object.entries(old).filter(([k]) => k !== "id")), ...base, plots: [...plots, ...keep], updatedAt: Date.now()};
+  }
+  return {...base, group: {K: null, P: null, S: null}, wind: "", light: "", temp: "", coachRemarks: "", shooterRemarks: "", photos: [], plots, files: [], createdAt: Date.now(), updatedAt: Date.now()};
+}
+const rngGone = () => { try { return JSON.parse(lsGet("rc-rng-del") || "[]"); } catch(e){ return []; } };
+const rngDismiss = rid => { const a = rngGone(); if (!a.includes(rid)) { a.unshift(rid); lsSet("rc-rng-del", JSON.stringify(a.slice(0, 300))); } };
+let rngBusy = false, rngLast = 0;
+// shooter app: read my own results box (no login: the box name is the secret)
+async function fetchRangeShooter(show){
+  const m = me(); if (rngBusy || !m || !normId(m.serviceNo) || !m.coachCode) return;
+  if (!navigator.onLine) { if (show) toast("No internet connection"); return; }
+  rngBusy = true; rngLast = Date.now();
+  try {
+    const box = await inboxKey(m.serviceNo, m.coachCode), docs = await fsList(`inbox/${box}/results`), gone = rngGone(), live = new Set();
+    let added = 0, upd = 0;
+    for (const d of docs) { let j; try { j = JSON.parse(fsStr(d, "j")); } catch(e){ continue; }
+      if (!j?.rid || normId(j.i) !== normId(m.serviceNo)) continue; live.add(j.rid);
+      const id = rngId(j.rid), old = state.sessions.find(s => s.id === id);
+      if (!old && gone.includes(j.rid)) continue;
+      if (old && (old.rngAt || 0) >= (Number(j.at) || 0)) continue;
+      const doc = rangeSession(j, m.id, old), edited = old && (old.updatedAt || 0) > (old.sentAt || 0);   // any change since it arrived or was submitted
+      doc.source.box = box;
+      if (!edited) doc.sentAt = doc.updatedAt;   // the coach gets range results straight from the range: nothing to submit
+      await state.db.collection("sessions").doc(id).set(doc); old ? upd++ : added++; }
+    for (const s of state.sessions) if (s.shooterId === m.id && s.source?.kind === "range" && s.source.box === box && !live.has(s.source.rid) && !s.shooterRemarks && !s.review && (s.updatedAt || 0) <= (s.sentAt || 0)) await state.db.collection("sessions").doc(s.id).delete();
+    lsSet("rc-rng-at", String(Date.now()));
+    if (added || upd) toast(added ? `${added} new result${added === 1 ? "" : "s"} from the range` : "Range result updated", 3500);
+    else if (show) toast("No new results from the range");
+  } catch(e){ if (show) toast("Couldn't check range results: " + netErr(e), 3500); }
+  finally { rngBusy = false; }
+}
+// result PDF of one session, kept by the Range Manager
+async function openRangePdf(sid){
+  const s = state.sessions.find(x => x.id === sid), sh = s && shooterById(s.shooterId); if (!s?.source?.rid || !sh) return;
+  toast("Getting the result PDF…");
+  try {
+    const code = sh.coachCode || (sh.serviceNo && sh.mobile ? await codeFor(sh.serviceNo, sh.mobile) : "");
+    const d = await fsGet(`inbox/${await inboxKey(sh.serviceNo, code)}/pdfs/${encodeURIComponent(s.source.rid)}`), b64 = fsStr(d, "b");
+    if (!b64) throw new Error("the range has taken this PDF back");
+    showPdf(b64, `Relay${s.source.relay}_Lane${s.source.lane}_${s.date}.pdf`);
+  } catch(e){ toast("Couldn't get the PDF: " + netErr(e), 3500); }
+}
+function showPdf(b64, fname){
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), name = String(fname).replace(/[^A-Za-z0-9_.-]/g, "");
+    const file = new File([bytes], name, {type: "application/pdf"}), url = URL.createObjectURL(file);
+    $("#sheetRoot").innerHTML = `<div class="sheet" id="pdfScrim"><div class="panel" role="dialog" aria-modal="true" aria-label="Result PDF" style="display:flex;flex-direction:column;gap:12px">
+      <h2>Result PDF</h2><p class="muted" style="margin:0">${esc(name)} · ${Math.max(1, Math.round(bytes.length / 1024))} KB</p>
+      <div class="row"><button class="primary" id="pdfGo" type="button">Open PDF</button><button class="ghost" id="pdfX" type="button">Close</button></div></div></div>`;
+    const close = () => { $("#sheetRoot").innerHTML = ""; setTimeout(() => URL.revokeObjectURL(url), 60000); };
+    $("#pdfX").onclick = close; $("#pdfScrim").onclick = e => { if (e.target.id === "pdfScrim") close(); };
+    $("#pdfGo").onclick = async () => {
+      const touch = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+      if (touch && navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file]}); return; } catch(e){ if (e?.name === "AbortError") return; } }
+      const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
+}
+/* RC Coach: sign in once (Firebase email login), send the squad list to the range manager, read every result */
+const fbA = () => { try { return JSON.parse(lsGet("rc-fb-auth") || "null"); } catch(e){ return null; } };
+async function fbSignIn(email, pw){
+  let r, d;
+  try { r = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + FB.key, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({email, password: pw, returnSecureToken: true})}); d = await r.json(); }
+  catch(e){ throw new Error("No internet connection."); }
+  if (!r.ok) { const m = d?.error?.message || ""; throw new Error(/INVALID|NOT_FOUND|PASSWORD|EMAIL/.test(m) ? "Login or password is wrong." : /TOO_MANY/.test(m) ? "Too many tries. Wait a few minutes." : /DISABLED/.test(m) ? "This login is switched off." : "Sign-in failed (" + m + ")."); }
+  lsSet("rc-fb-auth", JSON.stringify({email: d.email, rt: d.refreshToken, id: d.idToken, exp: Date.now() + (Number(d.expiresIn) - 120) * 1000}));
+}
+async function fbToken(){
+  const a = fbA(); if (!a) throw new Error("sign in first");
+  if (a.exp > Date.now()) return a.id;
+  const r = await fetch("https://securetoken.googleapis.com/v1/token?key=" + FB.key, {method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(a.rt)});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { if (/TOKEN|REFRESH|USER_/.test(d?.error?.message || "")) lsSet("rc-fb-auth", null); throw new Error("please sign in again"); }
+  a.id = d.id_token; a.rt = d.refresh_token; a.exp = Date.now() + (Number(d.expires_in) - 120) * 1000; lsSet("rc-fb-auth", JSON.stringify(a)); return a.id;
+}
+async function squadRows(){
+  const rows = [];
+  for (const sh of state.shooters) { if (sh.approved === false || !normId(sh.serviceNo)) continue;
+    const code = sh.coachCode || (sh.mobile ? await codeFor(sh.serviceNo, sh.mobile) : ""); if (!code) continue;
+    rows.push({doc: normId(sh.serviceNo), id: String(sh.serviceNo).trim(), name: sh.name || "", key: await inboxKey(sh.serviceNo, code)}); }
+  return rows.sort((a, b) => a.doc.localeCompare(b.doc));
+}
+async function sendSquad(force){   // force = the coach tapped Send squad list: the list becomes exactly this device's squad
+  const rows = await squadRows(), sig = rows.map(r => r.doc + "|" + r.name + "|" + r.key).join(";");
+  let last = null; try { last = JSON.parse(lsGet("rc-squad-sent") || "null"); } catch(e){}
+  if (!force && last && last.sig === sig) return null;
+  const tok = await fbToken(), have = force ? await fsList("squad", tok) : [], want = new Set(rows.map(r => r.doc));
+  for (let i = 0; i < rows.length; i += 8) await Promise.all(rows.slice(i, i + 8).map(r => fsPatch("squad/" + r.doc, {id: r.id, name: r.name, key: r.key, at: Date.now()}, tok)));
+  if (force) for (const d of have) { const id = d.name.split("/").pop(); if (!want.has(id)) await fsDel("squad/" + id, tok); }
+  lsSet("rc-squad-sent", JSON.stringify({n: rows.length, at: Date.now(), sig}));
+  return rows.length;
+}
+async function fetchRangeCoach(show){
+  if (rngBusy || !fbA()) return;
+  if (!navigator.onLine) { if (show) toast("No internet connection"); return; }
+  rngBusy = true; rngLast = Date.now();
+  try {
+    const tok = await fbToken();
+    let sq = null; try { sq = await sendSquad(false); } catch(e){}
+    try { await loadReview(tok); } catch(e){ console.warn("review", e); }
+    const r = await fetch(FS_URL + ":runQuery", {method: "POST", headers: {"Content-Type": "application/json", ...fsHead(tok)}, body: JSON.stringify({structuredQuery: {from: [{collectionId: "results", allDescendants: true}]}})});
+    if (!r.ok) throw new Error("server said " + r.status);
+    const docs = (await r.json()).filter(x => x.document).map(x => x.document), gone = rngGone(), live = new Set();
+    let added = 0, upd = 0, unknown = 0;
+    for (const d of docs) { let j; try { j = JSON.parse(fsStr(d, "j")); } catch(e){ continue; }
+      if (!j?.rid) continue; live.add(j.rid);
+      const sh = state.shooters.find(x => normId(x.serviceNo) && normId(x.serviceNo) === normId(j.i)); if (!sh) { unknown++; continue; }
+      const id = rngId(j.rid), old = state.sessions.find(s => s.id === id);
+      if (!old && gone.includes(j.rid)) continue;
+      if (old && old.source?.kind === "range" && (old.rngAt || 0) >= (Number(j.at) || 0)) continue;
+      await state.db.collection("sessions").doc(id).set(rangeSession(j, sh.id, old)); old ? upd++ : added++; }
+    for (const s of state.sessions) if (s.source?.kind === "range" && s.source.rid && !live.has(s.source.rid) && !s.coachRemarks && !s.feedback && !s.syncedAt) await state.db.collection("sessions").doc(s.id).delete();
+    lsSet("rc-rng-at", String(Date.now()));
+    const msg = [sq !== null ? `Squad list sent to the range manager (${sq} shooters)` : "", added || upd ? `Range results: ${added} new${upd ? `, ${upd} updated` : ""}${unknown ? ` · ${unknown} for shooters not in your squad` : ""}` : show ? "No new range results" : ""].filter(Boolean).join(" · ");
+    if (msg) toast(msg, 4000);
+  } catch(e){ if (show) toast("Couldn't get range results: " + netErr(e), 3500); }
+  finally { rngBusy = false; if (state.ready && !$("#sheetRoot").innerHTML && !location.hash.startsWith("#shooter-")) route(); }
+}
+/* a range result and a session typed in by hand for the same match: ask once, never silently keep two */
+function dupsOf(s){
+  if (s.source?.kind !== "range") return [];
+  const t = calc(s).total;
+  return state.sessions.filter(o => o.id !== s.id && o.shooterId === s.shooterId && o.date === s.date && o.source?.kind !== "range" && !isDry(o) && !(s.dupKeep || []).includes(o.id) && Math.abs(calc(o).total - t) < 0.05);
+}
+function dupBox(s){
+  const d = dupsOf(s); if (!d.length) return "";
+  const o = d[0], fixed = MODE === "coach" && o.syncedAt;
+  return `<div class="dupbox"><span><b>Same match twice?</b> A session typed in by hand on this date has the same score (${fmtNum(calc(o).total)}). This result from the range already has every shot.</span>
+    <div class="row">${fixed ? `<span class="muted" style="font-size:13px;flex:1 1 100%">The shooter sent the typed one. They can remove it in their app.</span>` : `<button type="button" class="danger" data-dupdel="${esc(o.id)}">Remove the typed one${o.photos?.length ? " and its photos" : ""}</button>`}<button type="button" data-dupkeep="${esc(s.id)}" data-other="${esc(o.id)}">Keep both</button></div></div>`;
+}
+function wireDup(v){
+  v.querySelectorAll("[data-dupdel]").forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Tap again to remove it"; return; }
+    const o = state.sessions.find(x => x.id === b.dataset.dupdel); if (!o) return;
+    await state.db.collection("sessions").doc(o.id).delete();
+    if (state.assets) for (const p of (o.photos||[])) { try { await state.assets.delete(p.id); } catch(e){} }
+    if (state.assets) for (const pl of (o.plots||[])) if (pl.img) { try { await state.assets.delete(pl.img); } catch(e){} }
+    toast("Typed session removed"); });
+  v.querySelectorAll("[data-dupkeep]").forEach(b => b.onclick = async () => { const s = state.sessions.find(x => x.id === b.dataset.dupkeep); if (!s) return;
+    await state.db.collection("sessions").doc(s.id).update({dupKeep: [...(s.dupKeep || []), b.dataset.other]}); });
+}
+/* RC Coach: every upload from the range, compiled; results the app could not match for certain wait here for the coach */
+let rngReview = [];   // {rid, j, st: sent | check | assigned | gone, to, key, why, cand, rel, at}
+const RV_KIND = [["Match", "Match"], ["Selection trial", "Selection"], ["Practice", "Training"]];
+async function fsQuery(collectionId, where, tok){
+  const r = await fetch(FS_URL + ":runQuery", {method: "POST", headers: {"Content-Type": "application/json", ...fsHead(tok)}, body: JSON.stringify({structuredQuery: {from: [{collectionId}], where}})});
+  if (!r.ok) throw new Error("server said " + r.status);
+  return (await r.json()).filter(x => x.document).map(x => x.document);
+}
+function rvParse(d){ let j = {}, cand = []; try { j = JSON.parse(fsStr(d, "j")); } catch(e){} try { cand = JSON.parse(fsStr(d, "cand") || "[]"); } catch(e){}
+  return {rid: d.name.split("/").pop(), j, st: fsStr(d, "st"), to: fsStr(d, "to"), key: fsStr(d, "key"), why: fsStr(d, "why"), cand, rel: fsStr(d, "rel"), at: Number(d.fields?.at?.integerValue) || 0}; }
+async function loadReview(tok){
+  const since = Date.now() - 45 * 864e5;
+  const [recent, open] = await Promise.all([
+    fsQuery("review", {fieldFilter: {field: {fieldPath: "at"}, op: "GREATER_THAN_OR_EQUAL", value: {integerValue: String(since)}}}, tok),
+    fsQuery("review", {fieldFilter: {field: {fieldPath: "st"}, op: "EQUAL", value: {stringValue: "check"}}}, tok)]);
+  const m = new Map(); for (const d of recent.concat(open)) { const x = rvParse(d); m.set(x.rid, x); }
+  rngReview = [...m.values()].sort((a, b) => b.rid.localeCompare(a.rid));
+}
+const rvShooters = () => state.shooters.filter(sh => sh.approved !== false && normId(sh.serviceNo) && (sh.coachCode || normMob(sh.mobile).length === 10)).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+const rvByIdNo = id => state.shooters.find(sh => normId(sh.serviceNo) && normId(sh.serviceNo) === normId(id));
+async function rvPdf(rv, tok){ const d = rv.st === "check" ? await fsGet("reviewpdf/" + rv.rid, tok) : rv.key ? await fsGet(`inbox/${rv.key}/pdfs/${rv.rid}`, tok) : null; return fsStr(d, "b"); }
+async function assignReview(rid, shId){
+  const rv = rngReview.find(x => x.rid === rid), sh = shooterById(shId); if (!rv || !sh) return;
+  const tok = await fbToken(), key = await inboxKey(sh.serviceNo, sh.coachCode || await codeFor(sh.serviceNo, sh.mobile)), at = Date.now();
+  const j = {...rv.j, i: String(sh.serviceNo).trim(), n: sh.name || "", at}, b = await rvPdf(rv, tok);
+  if (rv.key && rv.key !== key) { await fsDel(`inbox/${rv.key}/results/${rid}`, tok); await fsDel(`inbox/${rv.key}/pdfs/${rid}`, tok); }
+  if (b) await fsPatch(`inbox/${key}/pdfs/${rid}`, {b, at}, tok);
+  j.pdf = b ? 1 : 0;
+  await fsPatch(`inbox/${key}/results/${rid}`, {j: JSON.stringify(j), i: j.i, at}, tok);
+  await fsPatch("review/" + rid, {j: JSON.stringify(j), st: "assigned", to: j.i, key, why: rv.why, cand: JSON.stringify(rv.cand), rel: rv.rel, at}, tok);
+  if (rv.st === "check") await fsDel("reviewpdf/" + rid, tok);
+  const old = state.sessions.find(s => s.id === rngId(rid));
+  await state.db.collection("sessions").doc(rngId(rid)).set(rangeSession(j, sh.id, old && old.shooterId === sh.id ? old : null));
+}
+async function unassignReview(rid){   // sent to the wrong shooter: take it back from them, into the list to check
+  const rv = rngReview.find(x => x.rid === rid); if (!rv || !rv.key) return;
+  const tok = await fbToken(), at = Date.now(), b = await rvPdf(rv, tok);
+  if (b) await fsPatch("reviewpdf/" + rid, {b, at}, tok);
+  await fsDel(`inbox/${rv.key}/results/${rid}`, tok); await fsDel(`inbox/${rv.key}/pdfs/${rid}`, tok);
+  const j = {...rv.j, i: "", n: "", at};
+  await fsPatch("review/" + rid, {j: JSON.stringify(j), st: "check", to: "", key: "", why: "Taken back by you from " + (rv.j.n || "a shooter") + ".", cand: "[]", rel: rv.rel, at}, tok);
+  await state.db.collection("sessions").doc(rngId(rid)).delete();
+}
+async function discardReview(rid){
+  const rv = rngReview.find(x => x.rid === rid); if (!rv) return;
+  const tok = await fbToken();
+  await fsPatch("review/" + rid, {j: JSON.stringify(rv.j), st: "gone", to: "", key: "", why: rv.why, cand: JSON.stringify(rv.cand), rel: rv.rel, at: Date.now()}, tok);
+  await fsDel("reviewpdf/" + rid, tok);
+}
+async function setRelayKind(rel, kind){
+  const tok = await fbToken(), at = Date.now();
+  for (const rv of rngReview.filter(x => x.rel === rel && x.j.k !== kind)) {
+    const j = {...rv.j, k: kind, at};
+    if (rv.key && (rv.st === "sent" || rv.st === "assigned")) await fsPatch(`inbox/${rv.key}/results/${rv.rid}`, {j: JSON.stringify(j), i: j.i, at}, tok);
+    await fsPatch("review/" + rv.rid, {j: JSON.stringify(j), st: rv.st, to: rv.to, key: rv.key, why: rv.why, cand: JSON.stringify(rv.cand), rel: rv.rel, at}, tok);
+  }
+}
+function reviewHtml(){
+  const open = rngReview.filter(x => x.st === "check"), shs = rvShooters();
+  const cant = state.shooters.filter(sh => sh.approved !== false && !shs.includes(sh));
+  const chk = open.length ? `<div class="rvbox"><b style="color:var(--warn)">To check: ${open.length} result${open.length === 1 ? "" : "s"}</b>
+      <span class="muted" style="font-size:13px">The app was not sure who these belong to, so it sent them only to you.</span>
+      ${open.map(x => { const pre = x.cand.length === 1 ? rvByIdNo(x.cand[0]) : null;
+        return `<div class="rvitem"><div><b>${esc(x.j.sn || "No name on the sheet")}</b> · <span class="num">${esc(x.j.total)} – ${esc(x.j.xs)}x</span><br>
+          <span class="muted" style="font-size:13px">${esc(x.rel)} · Lane ${esc(x.j.lane)}${x.j.unit ? " · " + esc(x.j.unit) : ""}</span><br><span style="font-size:13px">${esc(x.why)}</span></div>
+          <select data-rvsel="${esc(x.rid)}"><option value="">Choose the shooter…</option>${shs.map(sh => `<option value="${esc(sh.id)}" ${pre && pre.id === sh.id ? "selected" : ""}>${esc(sh.name)} · ID ${esc(sh.serviceNo)}</option>`).join("")}</select>
+          <div class="row"><button class="primary" type="button" data-rvgo="${esc(x.rid)}">Send to this shooter</button><button class="ghost" type="button" data-rvno="${esc(x.rid)}">Not our shooter</button>${x.j.pdf ? `<button class="ghost" type="button" data-rvpdf="${esc(x.rid)}">PDF</button>` : ""}</div></div>`; }).join("")}</div>` : "";
+  const cantH = cant.length ? `<div class="rvbox"><b style="color:var(--warn)">Can't receive range results: ${cant.length}</b>
+      <span style="font-size:13.5px">${cant.map(sh => `${esc(sh.name || "Unnamed")} (${!normId(sh.serviceNo) ? "no Shooter ID" : "no mobile or approval code"})`).join(" · ")}</span>
+      <span class="muted" style="font-size:13px">Add the missing detail to the shooter so their results reach them.</span></div>` : "";
+  const rels = {}; for (const x of rngReview) if (x.at > Date.now() - 45 * 864e5 || x.st === "check") (rels[x.rel] ||= []).push(x);
+  const relH = Object.keys(rels).length ? `<details class="more"><summary>Uploads from the range (${Object.keys(rels).length} relay${Object.keys(rels).length === 1 ? "" : "s"}, last 45 days)</summary>
+    <div style="display:flex;flex-direction:column;gap:12px;padding-top:10px">${Object.entries(rels).sort((a, b) => b[0].localeCompare(a[0])).map(([rel, xs]) => { const k = xs[0].j.k || "Match";
+      return `<div class="rvrel"><div class="row" style="gap:8px"><b style="flex:1">${esc(rel)}</b><select data-rvkind="${esc(rel)}" aria-label="Type of session">${RV_KIND.map(([v, t]) => `<option value="${v}" ${v === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+        ${xs.sort((a, b) => (+a.j.lane) - (+b.j.lane)).map(x => `<div class="rvlane"><span>Lane ${esc(x.j.lane)} · ${esc(x.j.sn || "no name")} · <b class="num">${esc(x.j.total)}</b></span>
+          <span class="${x.st === "check" ? "amber" : x.st === "gone" ? "muted" : "okt"}">${x.st === "sent" ? "✓ " + esc(x.j.n) : x.st === "assigned" ? "✓ " + esc(x.j.n) + " (by you)" : x.st === "check" ? "To check" : "Not our shooter"}</span>
+          ${x.st === "sent" || x.st === "assigned" ? `<button class="linkbtn" type="button" data-rvback="${esc(x.rid)}">Wrong shooter?</button>` : ""}</div>`).join("")}</div>`; }).join("")}</div></details>` : "";
+  return chk + cantH + relH;
+}
+function wireReview(){
+  const act = async (b, fn, done) => { if (b.disabled) return; b.disabled = true; try { await fn(); try { await loadReview(await fbToken()); } catch(e){} toast(done, 3000); route(); setTimeout(() => fetchRangeCoach(false), 300); } catch(e){ toast("Couldn't do that: " + netErr(e), 3500); b.disabled = false; } };
+  document.querySelectorAll("[data-rvgo]").forEach(b => b.onclick = () => { const rid = b.dataset.rvgo, v = document.querySelector(`[data-rvsel="${rid}"]`).value;
+    if (!v) return toast("Choose the shooter first");
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Tap again: send to " + (shooterById(v)?.name || ""); return; }
+    act(b, () => assignReview(rid, v), "Sent to " + (shooterById(v)?.name || "the shooter")); });
+  document.querySelectorAll("[data-rvsel]").forEach(s => s.onchange = () => { const b = document.querySelector(`[data-rvgo="${s.dataset.rvsel}"]`); b.dataset.sure = ""; b.textContent = "Send to this shooter"; });
+  document.querySelectorAll("[data-rvno]").forEach(b => b.onclick = () => {
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Tap again: not our shooter"; return; }
+    act(b, () => discardReview(b.dataset.rvno), "Removed from the list"); });
+  document.querySelectorAll("[data-rvback]").forEach(b => b.onclick = () => {
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Tap again: take it back from this shooter"; return; }
+    act(b, () => unassignReview(b.dataset.rvback), "Taken back. Choose the right shooter in To check"); });
+  document.querySelectorAll("[data-rvpdf]").forEach(b => b.onclick = async () => { const rv = rngReview.find(x => x.rid === b.dataset.rvpdf); if (!rv) return;
+    toast("Getting the result PDF…"); try { const b64 = await rvPdf(rv, await fbToken()); if (!b64) throw new Error("no PDF kept for this result"); showPdf(b64, `Relay${rv.j.relay}_Lane${rv.j.lane}_${rngDate(rv.j.d)}.pdf`); } catch(e){ toast("Couldn't get the PDF: " + netErr(e), 3500); } });
+  document.querySelectorAll("[data-rvkind]").forEach(s => s.onchange = () => {
+    act(s, () => setRelayKind(s.dataset.rvkind, s.value), "Relay changed to " + s.options[s.selectedIndex].text + " for every shooter"); });
+}
+function rngInfo(){ const at = Number(lsGet("rc-rng-at")) || 0; return at ? "Checked " + new Date(at).toLocaleString(undefined, {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"}) : "Not checked yet"; }
+function rangeCard(){
+  const a = fbA(); let ss = null; try { ss = JSON.parse(lsGet("rc-squad-sent") || "null"); } catch(e){}
+  const n = state.sessions.filter(s => s.source?.kind === "range").length;
+  if (!a) return `<div class="card" style="gap:10px"><h2>Range results</h2>
+    <p class="muted" style="margin:0;font-size:14px">Electronic target results the range manager uploads arrive here and in each shooter's app, with every shot. Sign in once on this device.</p>
+    <form id="fbIn" class="fields"><div class="field full"><label for="fb-e">Login</label><input id="fb-e" type="email" autocomplete="username" autocapitalize="none" value="kthilageshshooting@gmail.com"></div>
+      <div class="field full"><label for="fb-p">Password</label><input id="fb-p" type="password" autocomplete="current-password" required></div>
+      <div class="row"><button class="primary" type="submit">Sign in</button></div><div class="err" id="fbErr" aria-live="polite"></div></form></div>`;
+  return `<div class="card" style="gap:10px"><div class="row"><h2>Range results</h2><span class="spacer"></span><span class="label" id="rngInfo">${esc(rngInfo())}</span></div>
+    <p class="muted" style="margin:0;font-size:14px">${n} result${n === 1 ? "" : "s"} from the electronic targets so far. Squad list with the range manager: ${ss ? `${ss.n} shooters, updated ${esc(new Date(ss.at).toLocaleDateString(undefined, {day: "2-digit", month: "short"}))}` : "<b>not sent yet</b>"}. It updates by itself when you approve shooters.</p>
+    ${reviewHtml()}
+    <div class="row"><button class="primary" id="rngGet" type="button">Get results</button><button id="rngSquad" type="button">Send squad list</button><a class="btn" href="range/" target="_blank" rel="noopener" style="text-decoration:none">Range Manager page</a><button class="ghost" id="fbOut" type="button">Sign out</button></div></div>`;
+}
+function wireRangeCard(){
+  const f = $("#fbIn"); if (f) f.onsubmit = async e => { e.preventDefault(); const b = f.querySelector("button"); b.disabled = true; $("#fbErr").textContent = "";
+    try { await fbSignIn($("#fb-e").value.trim(), $("#fb-p").value); toast("Signed in"); route(); fetchRangeCoach(true); } catch(x){ $("#fbErr").textContent = x.message; b.disabled = false; } };
+  const g = $("#rngGet"); if (g) g.onclick = () => fetchRangeCoach(true);
+  const q = $("#rngSquad"); if (q) q.onclick = async () => {
+    if (q.dataset.sure !== "1") { q.dataset.sure = "1"; q.textContent = "Tap again: replace the range list with this squad"; return; }
+    q.disabled = true; try { const n = await sendSquad(true); toast(`Squad list sent: ${n} shooters`); route(); } catch(x){ toast("Couldn't send: " + netErr(x), 3500); q.disabled = false; } };
+  wireReview();
+  const o = $("#fbOut"); if (o) o.onclick = () => { lsSet("rc-fb-auth", null); lsSet("rc-squad-sent", null); toast("Signed out"); route(); };
+}
 /* ---- boot ---- */
 route();
 (async () => {
@@ -3705,6 +4023,9 @@ route();
   if (!lsGet("rc-seen-ver") && !(MODE === "coach" ? (state.sessions.length || state.shooters.length) : me())) lsSet("rc-seen-ver", APP_VERSION);   // new install
   state.ready = true; route(); checkFbHash();
   if (MODE === "coach") { window.addEventListener("online", () => syncFromTally(false)); setTimeout(() => syncFromTally(false), 1500); setTimeout(() => autoReadAll(), 4000); }
+  const rngGo = () => MODE === "coach" ? fetchRangeCoach(false) : fetchRangeShooter(false);
+  setTimeout(rngGo, MODE === "coach" ? 2500 : 1500); window.addEventListener("online", rngGo);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - rngLast > 120000) rngGo(); });
 })();
 if (MODE === "coach") { $("#modeBanner").textContent = "COACH VERSION · works offline · records stay on this phone"; $("#apprLink").hidden = false; }
 </script>
