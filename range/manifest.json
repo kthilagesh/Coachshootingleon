@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Range Manager · Range Card",
+  "short_name": "Range Manager",
+  "description": "Range manager app: upload each day's electronic target results; every shooter and the coach receive them automatically.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c1631",
+  "theme_color": "#0c1631",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}

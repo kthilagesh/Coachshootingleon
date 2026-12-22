@@ -14,6 +14,7 @@
 <meta name="theme-color" content="#0c1631">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Range Manager">
@@ -478,15 +479,28 @@ function matchName(sheetName){   // {sure: id} | {near: [ids]} | {same: [ids]} |
   return near.length ? {near} : null;
 }
 const shooterOf = id => squad.find(s => s.id === id);
+const nId = v => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+function idOnSheet(r){   // a squad shooter whose ID No is printed on the sheet (name, club or unit line)
+  const toks = new Set(); for (const f of [r.name, r.club, r.unit]) for (const t of String(f || "").split(/[\s,;:()\/]+/)) { const n = nId(t); if (n.length >= 3 && /\d/.test(n)) toks.add(n); }
+  const hits = squad.filter(s => toks.has(nId(s.id)));
+  return hits.length === 1 ? hits[0] : null;
+}
+function nameFits(sheetName, s){   // same name (any order) or one letter off
+  const a = norm(sheetName), b = norm(s.name); if (!a.length || !b.length) return false;
+  const ka = a.slice().sort().join(""), kb = b.slice().sort().join("");
+  return ka === kb || a.join("") === b.join("") || (ka.length >= 5 && lev(ka, kb) <= 1) || a.every(t => b.includes(t)) || b.every(t => a.includes(t));
+}
 const nameList = ids => ids.map(id => shooterOf(id)?.name + " (ID " + id + ")").join(" or ");
 function decide(group){   // all lanes of one relay
   for (const l of group) {
-    const r = l.r, main = r.series.filter(z => !z.sighter), sum = main.reduce((a, z) => a + (Number(z.total) || 0), 0), m = matchName(r.name);
+    const r = l.r, main = r.series.filter(z => !z.sighter), sum = main.reduce((a, z) => a + (Number(z.total) || 0), 0), m = matchName(r.name), idHit = squadOk ? idOnSheet(r) : null;
     l.to = null; l.cand = []; l.why = "";
     if (!main.length) l.why = "No match series on the sheet.";
     else if (sum !== r.total) l.why = `The series add up to ${sum}, but the sheet's total says ${r.total}.`;
     else if (!r.name) l.why = "No name on the sheet.";
     else if (!squadOk) l.why = "Squad list not available.";
+    else if (idHit && nameFits(r.name, idHit)) l.to = idHit.id;   // ID No and name both match
+    else if (idHit) { l.cand = [idHit.id]; l.why = `ID ${idHit.id} on the sheet is ${idHit.name}, but the name on the sheet is “${r.name}”.`; }
     else if (!m) l.why = `“${r.name}” is not in the squad list.`;
     else if (m.same) { l.cand = m.same; l.why = `${m.same.length} shooters in the squad are named “${r.name}”.`; }
     else if (m.near) { l.cand = m.near; l.why = `“${r.name}” is close to ${nameList(m.near)}, but not the same.`; }
