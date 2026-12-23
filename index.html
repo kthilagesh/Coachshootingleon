@@ -178,6 +178,7 @@ table.series tr.grand td{font-weight:700;background:var(--soft)}
 .drrate button{min-height:52px;font-size:20px}.drsum{display:flex;flex-direction:column;gap:6px;font-size:14px}
 .nextbar{display:flex;flex-direction:column;gap:3px;background:#ecfdf5;border:1px solid #86efac;border-radius:10px;padding:10px 12px;font-size:14px;color:#14532d}
 .srctag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);white-space:normal;line-height:1.3}
+.instcard{border:2px solid var(--accent,#e4572e)}.inststeps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:15px}
 .rvbox{display:flex;flex-direction:column;gap:8px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 7%,var(--surface));border-radius:10px;padding:10px 12px}.rvitem{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:8px}.rvrel{display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--line);padding-top:8px}.rvrel select{width:auto;min-height:34px;padding:4px 8px}.rvlane{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13.5px;align-items:baseline}.rvlane .linkbtn{font-size:13px}.dupbox{display:flex;flex-direction:column;gap:8px;font-size:14px;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
 .srctag.range{color:#b45309;border-color:#fcd34d;background:#fffbeb}.rngchip{color:#b45309;border-color:#fcd34d}.rngline{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .srctag svg{width:13px;height:13px}.srctag.screen{color:#0e7490;border-color:#67e8f9;background:#ecfeff}.srctag.card{color:#7c3aed;border-color:#c4b5fd;background:#f5f3ff}
@@ -421,15 +422,15 @@ function route(){
   if (!state.ready) { drawTabbar(false); return renderSquad(); }
   if (MODE === "coach") { drawTabbar(false); const h = location.hash.slice(1); if (h.startsWith("shooter-")) renderShooter(h.slice(8)); else renderSquad(); return; }
   const m = me();
-  if (!m) { drawTabbar(false); return renderJoin(); }
-  drawTabbar(true); renderShooter(m.id);
+  if (!m) { drawTabbar(false); renderJoin(); return wireInstall(); }
+  drawTabbar(true); renderShooter(m.id); wireInstall();
 }
 const REG_FORM = "https://tally.so/r/o9ARMV";
 const normMob = v => String(v || "").replace(/\D/g, "").slice(-10);
 function renderJoin(){
   const v = $("#view"); let pd = {};
   try { pd = JSON.parse(localStorage.getItem("rc-pending") || "{}"); } catch(e){}
-  v.innerHTML = `
+  v.innerHTML = installCard("join") + `
     <div class="card">
       <div class="label">Range Card · 300m Rifle 3P</div>
       <h1>Join the squad</h1>
@@ -607,7 +608,7 @@ function renderShooter(id){
   let body = "";
   if (tab === "today") {
     const rv = lastS?.review, unsent = lastS && (!lastS.sentAt || (lastS.updatedAt||0) > lastS.sentAt + 5000);
-    body = whatsNewCard() + strip + unsentBanner() + backupBanner() + fbCard() + videosCard() +
+    body = installCard("today") + whatsNewCard() + strip + unsentBanner() + backupBanner() + fbCard() + videosCard() +
       (lastS ? `<div class="card" style="gap:10px">
           <div class="row"><h2>Last session</h2><span class="spacer"></span><span class="label">${esc(fmtDate(lastS.date))}</span></div>
           <div class="row"><b style="flex:1;min-width:0">${esc(discLabel(lastS))} · ${esc(kindLabel(lastS.kind))}</b><span class="num" style="font-size:22px;font-weight:600">${totalOf(lastS)}${noScore(lastS) ? "" : `<span class="muted" style="font-size:13px">/${lastC.max}</span>`}</span></div>
@@ -623,7 +624,7 @@ function renderShooter(id){
       (sh.notes ? `<div class="remark"><div class="label">Coach notes</div>${esc(sh.notes)}</div>` : "") + sessionsHtml;
   } else {
     const clickTxt = Number(sh.clickMm) > 0 && Number(sh.clickDist) > 0 ? `${esc(sh.clickMm)} mm at ${esc(sh.clickDist)} m` : "Not set · add it to see corrections in clicks";
-    body = `<div class="card" style="gap:10px"><h2>Profile</h2>
+    body = installCard("me") + `<div class="card" style="gap:10px"><h2>Profile</h2>
         <dl class="kv"><dt>Name</dt><dd>${esc(sh.name)}</dd><dt>ID</dt><dd>${esc(sh.serviceNo || "—")}</dd><dt>Mobile</dt><dd>${esc(sh.mobile || "—")}</dd>
           <dt>Rifle</dt><dd>${esc(sh.rifle || "—")}</dd><dt>Sight click</dt><dd>${clickTxt}</dd>
           <dt>Goals</dt><dd>${sh.goalAvg ? "Average " + esc(sh.goalAvg) + " per shot" : "—"}${sh.goalGroup ? " · group " + esc(sh.goalGroup) + " cm" : ""}</dd>
@@ -631,13 +632,12 @@ function renderShooter(id){
         <div class="row"><button class="primary" id="editSh2">Edit rifle, sight and goals</button></div></div>
       ${sh.notes ? `<div class="remark"><div class="label">Coach notes</div>${esc(sh.notes)}</div>` : ""}
       <div class="card" style="gap:8px"><h2 style="font-size:17px">How to send your scores</h2>
-        <p style="margin:0;font-size:14px">After each session tap <b>Submit to coach</b>, then <b>Submit</b> on the form. Your coach gets it automatically.</p>
-        <div class="row"><button id="instBtn" class="primary" hidden>Install app</button></div></div>
+        <p style="margin:0;font-size:14px">After each session tap <b>Submit to coach</b>, then <b>Submit</b> on the form. Your coach gets it automatically.</p></div>
       <div class="card" style="gap:10px"><h2 style="font-size:17px">Keep your record safe</h2>
         <p class="muted" style="margin:0;font-size:14px">Your record is only on this phone. Make a backup now and then and keep the file somewhere safe.</p>
         <div class="row"><button id="bkOut">Back up now</button><label class="btn" for="bkIn">Restore</label><input id="bkIn" type="file" accept="application/json,.json" hidden><button id="csvBtn">Export CSV</button></div></div>`;
   }
-  v.innerHTML = head + body;
+  v.innerHTML = head + body; wireInstall();
 
   const on = (q, fn) => { const el = $(q); if (el) el.onclick = fn; };
   on("#back", () => { location.hash = "squad"; });
@@ -2551,7 +2551,7 @@ async function submitToCoach(id){
 
 /* ---- installable app ---- */
 let installEvt = null;
-window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; const ib = $("#instBtn"); if (ib) ib.hidden = false; });
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; const ib = $("#instBtn"); if (ib) ib.hidden = false; if (typeof refreshInstall === "function") refreshInstall(); });
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   const hadCtrl = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register("sw.js").then(reg => {
@@ -2570,7 +2570,7 @@ function showUpdateBar(){
 }
 /* ---- what's new: shown once after an update ---- */
 const APP_VERSION = "2026-12-22";   // What's new text version: change only when there is something to announce
-const APP_BUILD = 22;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
+const APP_BUILD = 23;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
 const WHATS_NEW = {
   shooter: ["<b>Results from the range:</b> when the range manager uploads the electronic target results, your score arrives in Range Card by itself, with every shot on the target. Open Range Card with internet on.",
             "<b>Result PDF:</b> open the session and tap Result PDF to see your official result sheet.",
@@ -3878,6 +3878,7 @@ async function fetchRangeCoach(show){
     const tok = await fbToken();
     let sq = null; try { sq = await sendSquad(false); } catch(e){}
     try { await loadReview(tok); } catch(e){ console.warn("review", e); }
+    try { await autoRecheck(); } catch(e){}
     const r = await fetch(FS_URL + ":runQuery", {method: "POST", headers: {"Content-Type": "application/json", ...fsHead(tok)}, body: JSON.stringify({structuredQuery: {from: [{collectionId: "results", allDescendants: true}]}})});
     if (!r.ok) throw new Error("server said " + r.status);
     const docs = (await r.json()).filter(x => x.document).map(x => x.document), gone = rngGone(), live = new Set();
@@ -3940,7 +3941,7 @@ async function loadReview(tok){
 const rvShooters = () => state.shooters.filter(sh => sh.approved !== false && normId(sh.serviceNo) && (sh.coachCode || normMob(sh.mobile).length === 10)).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 const rvByIdNo = id => state.shooters.find(sh => normId(sh.serviceNo) && normId(sh.serviceNo) === normId(id));
 async function rvPdf(rv, tok){ const d = rv.st === "check" ? await fsGet("reviewpdf/" + rv.rid, tok) : rv.key ? await fsGet(`inbox/${rv.key}/pdfs/${rv.rid}`, tok) : null; return fsStr(d, "b"); }
-async function assignReview(rid, shId){
+async function assignReview(rid, shId, auto){
   const rv = rngReview.find(x => x.rid === rid), sh = shooterById(shId); if (!rv || !sh) return;
   const tok = await fbToken(), key = await inboxKey(sh.serviceNo, sh.coachCode || await codeFor(sh.serviceNo, sh.mobile)), at = Date.now();
   const j = {...rv.j, i: String(sh.serviceNo).trim(), n: sh.name || "", at}, b = await rvPdf(rv, tok);
@@ -3948,7 +3949,7 @@ async function assignReview(rid, shId){
   if (b) await fsPatch(`inbox/${key}/pdfs/${rid}`, {b, at}, tok);
   j.pdf = b ? 1 : 0;
   await fsPatch(`inbox/${key}/results/${rid}`, {j: JSON.stringify(j), i: j.i, at}, tok);
-  await fsPatch("review/" + rid, {j: JSON.stringify(j), st: "assigned", to: j.i, key, why: rv.why, cand: JSON.stringify(rv.cand), rel: rv.rel, at}, tok);
+  await fsPatch("review/" + rid, {j: JSON.stringify(j), st: auto ? "sent" : "assigned", to: j.i, key, why: auto ? "Sent automatically when the name matched the squad list." : rv.why, cand: JSON.stringify(rv.cand), rel: rv.rel, at}, tok);
   if (rv.st === "check") await fsDel("reviewpdf/" + rid, tok);
   const old = state.sessions.find(s => s.id === rngId(rid));
   await state.db.collection("sessions").doc(rngId(rid)).set(rangeSession(j, sh.id, old && old.shooterId === sh.id ? old : null));
@@ -3976,6 +3977,50 @@ async function setRelayKind(rel, kind){
     await fsPatch("review/" + rv.rid, {j: JSON.stringify(j), st: rv.st, to: rv.to, key: rv.key, why: rv.why, cand: JSON.stringify(rv.cand), rel: rv.rel, at}, tok);
   }
 }
+/* held results are checked again by themselves: a name that now matches exactly one squad shooter is sent to that shooter
+   (same rules as the Range Manager page); empty lanes are cleared; anything unsure stays with the coach */
+const rvNorm = s => String(s || "").toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(Boolean);
+function rvLev(a, b){ const d = Array.from({length: a.length + 1}, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); return d[a.length][b.length]; }
+const rvSameName = (a, b) => { const x = rvNorm(a), y = rvNorm(b); if (!x.length || !y.length) return false;
+  return x.slice().sort().join("") === y.slice().sort().join("") || x.join("") === y.join("") || x.join("") === y.slice().reverse().join(""); };
+const rvNameFits = (a, b) => { const x = rvNorm(a), y = rvNorm(b); if (!x.length || !y.length) return false; const ka = x.slice().sort().join(""), kb = y.slice().sort().join("");
+  return rvSameName(a, b) || (ka.length >= 5 && rvLev(ka, kb) <= 1) || x.every(t => y.includes(t)) || y.every(t => x.includes(t)); };
+const rvMain = j => (j.ser || []).filter(z => !z.sg);
+function rvSure(j, shs){   // the one squad shooter this result certainly belongs to, or null
+  const main = rvMain(j); if (!main.some(z => (z.sh || []).length)) return null;
+  if (main.reduce((a, z) => a + (Number(z.t) || 0), 0) !== Number(j.total)) return null;   // sheet does not add up
+  if (!j.sn) return null;
+  const toks = new Set(); for (const f of [j.sn, j.club, j.unit]) for (const t of String(f || "").split(/[\s,;:()\/]+/)) { const n = normId(t); if (n.length >= 3 && /\d/.test(n)) toks.add(n); }
+  const idHits = shs.filter(sh => toks.has(normId(sh.serviceNo)));
+  if (idHits.length === 1) return rvNameFits(j.sn, idHits[0].name) ? idHits[0] : null;   // ID printed: the name must fit too
+  if (idHits.length > 1) return null;
+  const exact = shs.filter(sh => rvSameName(j.sn, sh.name));
+  if (exact.length !== 1) return null;   // not in the list, or two shooters with this name
+  return exact[0];
+}
+let rvAutoBusy = false;
+async function autoRecheck(){
+  if (rvAutoBusy || !rngReview.length) return 0;
+  rvAutoBusy = true; let sent = 0, cleared = 0;
+  try {
+    const shs = rvShooters(), held = rngReview.filter(x => x.st === "check");
+    for (const x of held) {
+      if (!rvMain(x.j).some(z => (z.sh || []).length)) { await discardReview(x.rid); x.st = "gone"; cleared++; continue; }   // empty lane
+      if (/^Taken back by you/.test(x.why)) continue;   // the coach took it back on purpose
+      const sh = rvSure(x.j, shs); if (!sh) continue;
+      // never the same shooter twice in one relay
+      const taken = rngReview.some(y => y !== x && y.rel === x.rel && (y.st === "sent" || y.st === "assigned") && normId(y.j.i) === normId(sh.serviceNo));
+      const twin = held.some(y => y !== x && y.rel === x.rel && y.st === "check" && rvSure(y.j, shs) === sh);
+      if (taken || twin) continue;
+      await assignReview(x.rid, sh.id, true); x.st = "sent"; sent++;
+    }
+  } catch(e){ console.warn("recheck", e); }
+  finally { rvAutoBusy = false; }
+  if (sent || cleared) { try { await loadReview(await fbToken()); } catch(e){} }
+  if (sent) toast(`${sent} held result${sent === 1 ? "" : "s"} sent to the shooter${sent === 1 ? "" : "s"} automatically`, 4500);
+  return sent + cleared;
+}
 function reviewHtml(){
   const open = rngReview.filter(x => x.st === "check"), shs = rvShooters();
   const cant = state.shooters.filter(sh => sh.approved !== false && !shs.includes(sh));
@@ -3994,7 +4039,7 @@ function reviewHtml(){
     <div style="display:flex;flex-direction:column;gap:12px;padding-top:10px">${Object.entries(rels).sort((a, b) => b[0].localeCompare(a[0])).map(([rel, xs]) => { const k = xs[0].j.k || "Match";
       return `<div class="rvrel"><div class="row" style="gap:8px"><b style="flex:1">${esc(rel)}</b><select data-rvkind="${esc(rel)}" aria-label="Type of session">${RV_KIND.map(([v, t]) => `<option value="${v}" ${v === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
         ${xs.sort((a, b) => (+a.j.lane) - (+b.j.lane)).map(x => `<div class="rvlane"><span>Lane ${esc(x.j.lane)} · ${esc(x.j.sn || "no name")} · <b class="num">${esc(x.j.total)}</b></span>
-          <span class="${x.st === "check" ? "amber" : x.st === "gone" ? "muted" : "okt"}">${x.st === "sent" ? "✓ " + esc(x.j.n) : x.st === "assigned" ? "✓ " + esc(x.j.n) + " (by you)" : x.st === "check" ? "To check" : "Not our shooter"}</span>
+          <span class="${x.st === "check" ? "amber" : x.st === "gone" ? "muted" : "okt"}">${x.st === "sent" ? "✓ " + esc(x.j.n) : x.st === "assigned" ? "✓ " + esc(x.j.n) + " (by you)" : x.st === "check" ? "To check" : rvMain(x.j).some(z => (z.sh || []).length) ? "Not our shooter" : "Empty lane"}</span>
           ${x.st === "sent" || x.st === "assigned" ? `<button class="linkbtn" type="button" data-rvback="${esc(x.rid)}">Wrong shooter?</button>` : ""}</div>`).join("")}</div>`; }).join("")}</div></details>` : "";
   return chk + cantH + relH;
 }
@@ -4045,6 +4090,39 @@ function wireRangeCard(){
     q.disabled = true; try { const n = await sendSquad(true); toast(`Squad list sent: ${n} shooters`); route(); } catch(x){ toast("Couldn't send: " + netErr(x), 3500); q.disabled = false; } };
   wireReview();
 }
+/* ---- Install button, Android only: one tap in Chrome, or the steps when Chrome does not offer it. iPhone and iPad: unchanged (Safari) ---- */
+window.addEventListener("appinstalled", () => { installEvt = null; lsSet("rc-installed", "1"); refreshInstall(); toast("Range Card is installed. Open it from your home screen.", 5000); });
+const isStandalone = () => { try { return matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || navigator.standalone === true; } catch(e){ return false; } };
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isAndroid = () => /Android/i.test(navigator.userAgent);
+function installCard(where){   // where: join | today | me
+  if (MODE !== "shooter" || isStandalone() || isIOS() || !isAndroid()) return `<div id="instCard" data-where="${where}" hidden></div>`;   // Android only: iPhone and iPad install from Safari as before
+  if (where === "today" && Date.now() - (Number(lsGet("rc-inst-later")) || 0) < 7 * 864e5) return `<div id="instCard" data-where="${where}" hidden></div>`;
+  const later = where === "today" ? `<button class="ghost" type="button" id="instLater">Not now</button>` : "";
+  const head = `<div class="row" style="gap:12px;align-items:center"><img src="icon-192.png" alt="" width="44" height="44" style="border-radius:10px;flex:none"><div style="flex:1;min-width:0"><b style="font-size:17px">Install Range Card</b><br><span class="muted" style="font-size:14px">Opens like an app from your home screen and works without internet.</span></div></div>`;
+  let body;
+  if (!installEvt && lsGet("rc-installed") && !isIOS()) return `<div class="card instcard" id="instCard" data-where="${where}" style="gap:6px;border-color:var(--good)"><b style="font-size:16px">✓ Range Card is installed</b><span style="font-size:14px">Close this browser and open <b>Range Card</b> from the icon on your home screen. Use it from there from now on.</span></div>`;
+  if (installEvt) body = `<div class="row"><button class="primary big" type="button" id="instGo" style="flex:1">Install</button>${later}</div>`;
+  else if (/SamsungBrowser/i.test(navigator.userAgent)) body = `<ol class="inststeps">
+      <li>Tap <b>☰</b> at the bottom right.</li>
+      <li>Tap <b>Add page to</b> › <b>Home screen</b> (or <b>Install</b>), then <b>Add</b>.</li>
+      <li>Open <b>Range Card</b> from its new icon.</li></ol>
+      <p class="muted" style="margin:0;font-size:13px"><b>Already installed?</b> Open Range Card from its icon.</p>${later ? `<div class="row">${later}</div>` : ""}`;
+  else body = `<ol class="inststeps">
+      <li>In <b>Chrome</b>, tap <b>⋮</b> at the top right.</li>
+      <li>Tap <b>Install app</b> (on some phones <b>Install and create shortcut</b> or <b>Add to Home screen</b>), then <b>Install</b>.</li>
+      <li>Open <b>Range Card</b> from its new icon.</li></ol>
+      <p class="muted" style="margin:0;font-size:13px"><b>Opened from WhatsApp?</b> Tap ⋮ › <b>Open in Chrome</b> first.<br><b>Says it can't install?</b> (Vivo, Oppo, Realme, Xiaomi) Phone Settings › Apps › Chrome › Permissions › allow <b>Home screen shortcuts</b>, then try again.<br><b>Already installed?</b> Open Range Card from its icon.</p>
+      ${later ? `<div class="row">${later}</div>` : ""}`;
+  return `<div class="card instcard" id="instCard" data-where="${where}" style="gap:10px">${head}${body}</div>`;
+}
+function wireInstall(){
+  const g = $("#instGo"); if (g) g.onclick = async () => { const e = installEvt; if (!e) return refreshInstall(); g.disabled = true;
+    try { await e.prompt(); const r = await e.userChoice; installEvt = null; if (r?.outcome !== "accepted") toast("Not installed. You can install any time from the Me tab."); } catch(x){ installEvt = null; }
+    refreshInstall(); };
+  const l = $("#instLater"); if (l) l.onclick = () => { lsSet("rc-inst-later", String(Date.now())); refreshInstall(); };
+}
+function refreshInstall(){ const el = $("#instCard"); if (!el) return; const t = document.createElement("div"); t.innerHTML = installCard(el.dataset.where || "today"); el.replaceWith(t.firstElementChild); wireInstall(); }
 /* ---- boot ---- */
 route();
 (async () => {

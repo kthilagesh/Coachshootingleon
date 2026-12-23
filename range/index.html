@@ -566,7 +566,7 @@ $("#pdfIn").onchange = async e => {
   const files = [...e.target.files]; e.target.value = ""; if (!files.length || busy) return;
   $("#pickBtn").disabled = true; $("#readMsg").textContent = "Reading " + files.length + " file" + (files.length === 1 ? "" : "s") + "…";
   if (!squadOk) await loadSquad();
-  const fresh = [], failed = [];
+  const fresh = [], failed = []; let empty = 0;
   for (const f of files) {
     try {
       const bytes = new Uint8Array(await f.arrayBuffer());
@@ -574,6 +574,7 @@ $("#pdfIn").onchange = async e => {
       if (!res.shooters.length) { failed.push(f.name); continue; }
       for (const r of res.shooters) {
         if (lanes.concat(fresh).some(l => ridOf(l.r) === ridOf(r))) continue;   // same lane in two files
+        if (!r.series.some(z => !z.sighter && z.shots.length)) { empty++; continue; }   // empty lane: nobody fired, nothing to send
         fresh.push({file: f.name, bytes, r, state: "new"});
       }
     } catch (er) { console.error(er); failed.push(f.name); }
@@ -583,7 +584,8 @@ $("#pdfIn").onchange = async e => {
   lanes = lanes.concat(fresh); draw();
   if (failed.length) $("#readMsg").innerHTML = `<b style="color:var(--crit)">Could not read: ${esc(failed.join(", "))}</b> (is it a Megalink result PDF?)`;
   if (fresh.length) await sendAll();
-  else if (!failed.length) $("#readMsg").textContent = "These results were already uploaded.";
+  else if (!failed.length) $("#readMsg").textContent = empty ? "No results to send: the lanes in this file are empty." : "These results were already uploaded.";
+  if (fresh.length && empty) $("#readMsg").insertAdjacentHTML("beforeend", `<br><span class="muted">${empty} empty lane${empty === 1 ? "" : "s"} skipped.</span>`);
   $("#pickBtn").disabled = false;
 };
 function laneLine(l){
