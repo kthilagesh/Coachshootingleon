@@ -385,12 +385,13 @@ label.btn{cursor:pointer}
   <div class="row" id="whoRow" hidden style="font-size:14px"><span class="muted" style="flex:1" id="whoTxt"></span><button class="ghost" id="outBtn" type="button">Sign out</button></div>
   <section class="card" style="gap:10px" id="upCard" hidden>
     <h2>Upload results</h2>
-    <p class="muted" style="margin:0;font-size:15px">Choose the combined result PDF from the electronic targets (Megalink). One relay or several, as many files as you like. Range Card sends each result to its shooter and to the coach by itself.</p>
+    <p class="muted" style="margin:0;font-size:15px">Choose the combined result PDF from the electronic targets (Megalink). One relay or several, as many files as you like. Range Card sends each result to its shooter and to the coach by itself. If it can't tell who fired a lane, the lane appears in <b>Choose the shooter</b> below for you to decide.</p>
     <input type="file" id="pdfIn" accept="application/pdf,.pdf" multiple hidden>
     <button class="primary big" id="pickBtn" type="button">Upload PDF files</button>
     <div class="msg" id="readMsg" aria-live="polite" style="font-size:15px"></div>
     <div class="row" id="retryRow" hidden><button class="primary" id="retryBtn" type="button">Try again</button></div>
   </section>
+  <section class="card" style="gap:10px;border:2px solid var(--warn)" id="waitCard" hidden></section>
   <section id="results" style="display:flex;flex-direction:column;gap:16px"></section>
   <p class="muted" style="margin:0;font-size:13px" id="squadTxt"></p>
 </main>
@@ -454,9 +455,9 @@ async function loadSquad(){
 function boot(){
   const a = auth();
   $("#signCard").hidden = !!a; $("#upCard").hidden = !a; $("#whoRow").hidden = !a;
-  if (!a) { $("#results").innerHTML = ""; $("#squadTxt").textContent = ""; lanes = []; return; }
+  if (!a) { $("#results").innerHTML = ""; $("#squadTxt").textContent = ""; lanes = []; waiting = []; $("#waitCard").hidden = true; return; }
   $("#whoTxt").textContent = "Signed in as " + a.email;
-  loadSquad();
+  loadSquad().then(loadWaiting);
 }
 $("#signF").onsubmit = async e => { e.preventDefault(); const b = $("#signF button"); b.disabled = true; $("#signErr").textContent = "";
   try { await signIn($("#si-e").value.trim(), $("#si-p").value); $("#si-p").value = ""; boot(); } catch(x){ $("#signErr").textContent = x.message; } b.disabled = false; };
@@ -506,11 +507,127 @@ function decide(group){   // all lanes of one relay
     else if (m.near) { l.cand = m.near; l.why = `“${r.name}” is close to ${nameList(m.near)}, but not the same.`; }
     else l.to = m.sure;
   }
-  // the same shooter on two lanes of one relay is a mistake on the sheet: the coach decides
+  // the same shooter on two lanes of one relay is a mistake on the sheet: the range manager decides
   const c = {}; for (const l of group) if (l.to) c[l.to] = (c[l.to] || 0) + 1;
   for (const l of group) if (l.to && c[l.to] > 1) { l.cand = [l.to]; l.why = `${shooterOf(l.to).name} appears on two lanes of this relay.`; l.to = null; }
 }
 
+/* ---- Choose the shooter: lanes Range Card could not match for certain (no name or ID on the sheet, unsure name, sheet that does not add up).
+   The range manager checks the sheet, chooses the shooter and sends. Certain matches go by themselves. ---- */
+let waiting = [];
+function parseRv(d){ let j = {}, cand = []; try { j = JSON.parse(fsStr(d, "j")); } catch(e){} try { cand = JSON.parse(fsStr(d, "cand") || "[]"); } catch(e){}
+  return {rid: d.name.split("/").pop(), j, st: fsStr(d, "st"), to: fsStr(d, "to"), key: fsStr(d, "key"), why: fsStr(d, "why"), cand, rel: fsStr(d, "rel")}; }
+async function rvQuery(field, value){
+  const r = await fetch(FS_URL + ":runQuery", {method: "POST", headers: {"Content-Type": "application/json", Authorization: "Bearer " + await token()},
+    body: JSON.stringify({structuredQuery: {from: [{collectionId: "review"}], where: {fieldFilter: {field: {fieldPath: field}, op: "EQUAL", value: {stringValue: value}}}}})});
+  if (!r.ok) throw new Error("server said " + r.status);
+  return (await r.json()).filter(x => x.document).map(x => parseRv(x.document));
+}
+const wMain = j => (j.ser || []).filter(z => !z.sg);
+function wSure(w){   // same rules as an upload: ID No and name, or one exact name; sheet must add up
+  const j = w.j, main = wMain(j);
+  if (!main.some(z => (z.sh || []).length) || !j.sn || /^Taken back/.test(w.why)) return null;
+  if (main.reduce((a, z) => a + (Number(z.t) || 0), 0) !== Number(j.total)) return null;
+  const idHit = idOnSheet({name: j.sn, club: j.club, unit: j.unit});
+  if (idHit) return nameFits(j.sn, idHit) ? idHit : null;
+  const m = matchName(j.sn); return m && m.sure ? shooterOf(m.sure) : null;
+}
+async function relayHas(w, sq){   // this shooter already has a result in the same relay?
+  const all = await rvQuery("rel", w.rel);
+  return all.find(x => x.rid !== w.rid && (x.st === "sent" || x.st === "assigned") && nId(x.to) === nId(sq.id)) || null;
+}
+async function sendWaiting(w, sq, auto){
+  const now = await fs("GET", "review/" + w.rid);   // someone else (another phone, the coach) may have dealt with it meanwhile
+  if (!now || fsStr(now, "st") !== "check") { const e = new Error("already dealt with"); e.gone = true; throw e; }
+  const at = Date.now(), j = {...w.j, i: sq.id, n: sq.name, at};
+  const p = await fs("GET", "reviewpdf/" + w.rid), b = fsStr(p, "b");
+  if (b) await fsPatch(`inbox/${sq.key}/pdfs/${w.rid}`, {b, at});
+  j.pdf = b ? 1 : 0;
+  await fsPatch(`inbox/${sq.key}/results/${w.rid}`, {j: JSON.stringify(j), i: sq.id, at});
+  await fsPatch("review/" + w.rid, {j: JSON.stringify(j), st: auto ? "sent" : "assigned", to: sq.id, key: sq.key, why: auto ? "Sent automatically when the name matched the squad list." : w.why, cand: JSON.stringify(w.cand), rel: w.rel, by: "range", at});
+  await fs("DELETE", "reviewpdf/" + w.rid);
+}
+let waitRun = null, waitAgain = false;
+function loadWaiting(){   // one load at a time; a request during a load runs again straight after it
+  if (!auth()) return Promise.resolve();
+  if (waitRun) { waitAgain = true; return waitRun; }
+  waitRun = (async () => { do { waitAgain = false; await loadWaitingOnce(); } while (waitAgain); waitRun = null; })();
+  return waitRun;
+}
+async function loadWaitingOnce(){
+  let list;
+  try { list = (await rvQuery("st", "check")).sort((a, b) => a.rid.localeCompare(b.rid)); }
+  catch(e){ $("#waitCard").hidden = false; $("#waitCard").innerHTML = `<h2>Choose the shooter</h2><p class="muted" style="margin:0">Couldn't load the list (${esc(netErr(e))}). It tries again when you come back to this page.</p>`; return; }
+  for (const w of list.slice()) {
+    try {
+      if (!wMain(w.j).some(z => (z.sh || []).length)) {   // empty lane: nobody fired
+        await fsPatch("review/" + w.rid, {j: JSON.stringify(w.j), st: "gone", to: "", key: "", why: "Empty lane.", cand: "[]", rel: w.rel, by: "range", at: Date.now()});
+        await fs("DELETE", "reviewpdf/" + w.rid); list = list.filter(x => x !== w); continue; }
+      if (!squadOk || !squad.length) continue;
+      const sq = wSure(w); if (!sq || await relayHas(w, sq)) continue;
+      await sendWaiting(w, sq, true); list = list.filter(x => x !== w);
+    } catch(e){ if (e.gone) list = list.filter(x => x !== w); else console.warn("auto", e); }
+  }
+  waiting = list; drawWaiting();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && auth()) loadSquad().then(() => { drawWaiting(); return loadWaiting(); }); });
+const wChosen = {}, wSheetOpen = {};
+const pickable = () => squad.filter(s => !/^COACH/i.test(s.id)).sort((a, b) => a.name.localeCompare(b.name));
+async function showSheet(rid, holder, btn){   // draws the result sheet right here (works in the installed app too)
+  if (holder.childElementCount) { holder.innerHTML = ""; holder.hidden = true; btn.textContent = "See the sheet"; wSheetOpen[rid] = false; return; }
+  btn.disabled = true; btn.textContent = "Getting the sheet…";
+  try {
+    const d = await fs("GET", "reviewpdf/" + rid), b64 = fsStr(d, "b"); if (!b64) throw new Error("no sheet kept for this result");
+    const pdf = await pdfjs.getDocument({data: Uint8Array.from(atob(b64), ch => ch.charCodeAt(0))}).promise;
+    holder.hidden = false; holder.innerHTML = "";
+    const w = Math.max(280, holder.clientWidth || 320), dpr = Math.min(2, window.devicePixelRatio || 1);
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i), v1 = page.getViewport({scale: 1}), vp = page.getViewport({scale: w / v1.width * dpr});
+      const cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height; cv.style.width = "100%"; cv.style.border = "1px solid var(--line)"; cv.style.borderRadius = "8px"; cv.style.background = "#fff";
+      holder.appendChild(cv); await page.render({canvasContext: cv.getContext("2d"), viewport: vp}).promise;
+    }
+    btn.textContent = "Hide the sheet"; wSheetOpen[rid] = true;
+  } catch(e){ btn.textContent = "See the sheet"; holder.hidden = false; holder.innerHTML = `<span style="font-size:13px;color:var(--crit)">Couldn't show the sheet: ${esc(netErr(e))}</span>`; }
+  btn.disabled = false;
+}
+function drawWaiting(){
+  const c = $("#waitCard"); c.hidden = !waiting.length; if (!waiting.length) { c.innerHTML = ""; return; }
+  const opts = pickable();
+  c.innerHTML = `<h2 style="color:var(--warn)">Choose the shooter: ${waiting.length}</h2>
+    <p class="muted" style="margin:0;font-size:15px">Range Card could not tell who fired these. Look at the sheet, choose the shooter, then tap <b>Send</b>.</p>
+    <div class="list">${waiting.map(w => { const pre = wChosen[w.rid] ?? (w.cand.length === 1 ? w.cand[0] : "");
+      return `<div class="item wait" data-w="${esc(w.rid)}" style="display:flex;flex-direction:column;gap:8px;cursor:default">
+        <div><b>Relay ${esc(w.j.relay)} · Lane ${esc(w.j.lane)}</b> · <b class="num">${esc(w.j.total)} – ${esc(w.j.xs)}x</b><br>
+          <span class="muted" style="font-size:13px">${esc(rngDate(w.j.d))} ${esc(w.j.time)} · ${w.j.sn ? "Sheet says “" + esc(w.j.sn) + "”" : "No name on the sheet"}${w.j.unit ? " · " + esc(w.j.unit) : ""}</span><br>
+          <span style="font-size:13px;color:var(--warn)">${esc(w.why)}</span></div>
+        ${w.j.pdf ? `<div class="row"><button type="button" class="ghost" data-wpdf="${esc(w.rid)}">See the sheet</button></div><div class="wsheet" data-wsheet="${esc(w.rid)}" hidden style="display:flex;flex-direction:column;gap:6px"></div>` : ""}
+        <select data-wsel="${esc(w.rid)}" aria-label="Shooter for Relay ${esc(w.j.relay)} Lane ${esc(w.j.lane)}" style="font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:inherit">
+          <option value="">Choose the shooter…</option>${opts.map(s => `<option value="${esc(s.id)}" ${s.id === pre ? "selected" : ""}>${esc(s.name)} · ID ${esc(s.id)}</option>`).join("")}</select>
+        <div class="row"><button type="button" class="primary" data-wgo="${esc(w.rid)}">Send</button><button type="button" class="ghost" data-wno="${esc(w.rid)}">Not our shooter</button></div>
+        <span class="wmsg" style="font-size:13px" aria-live="polite"></span></div>`; }).join("")}</div>`;
+  const W = rid => waiting.find(x => x.rid === rid), box = rid => c.querySelector(`[data-w="${rid}"]`);
+  const gone = (rid, text) => { delete wChosen[rid]; waiting = waiting.filter(x => x.rid !== rid); drawWaiting(); if (text) $("#readMsg").innerHTML = text; };
+  c.querySelectorAll("[data-wpdf]").forEach(b => { const rid = b.dataset.wpdf, h = c.querySelector(`[data-wsheet="${rid}"]`); b.onclick = () => showSheet(rid, h, b); if (wSheetOpen[rid]) { wSheetOpen[rid] = false; showSheet(rid, h, b); } });
+  c.querySelectorAll("[data-wsel]").forEach(s => s.onchange = () => { wChosen[s.dataset.wsel] = s.value; const b = c.querySelector(`[data-wgo="${s.dataset.wsel}"]`); b.dataset.sure = ""; b.textContent = "Send"; });
+  c.querySelectorAll("[data-wgo]").forEach(b => b.onclick = async () => {
+    const rid = b.dataset.wgo, w = W(rid), msg = box(rid).querySelector(".wmsg"), sq = shooterOf(c.querySelector(`[data-wsel="${rid}"]`).value);
+    if (!sq) { msg.textContent = "Choose the shooter first."; return; }
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Tap again: send to " + sq.name; msg.textContent = ""; return; }
+    b.disabled = true; msg.textContent = "Sending…";
+    try {
+      const has = await relayHas(w, sq);
+      if (has) { b.disabled = false; b.dataset.sure = ""; b.textContent = "Send"; msg.innerHTML = `<b style="color:var(--crit)">${esc(sq.name)} already has a result in this relay (Lane ${esc(has.j.lane)}).</b> Choose again.`; return; }
+      await sendWaiting(w, sq, false); gone(rid, `<b style="color:var(--good)">✓ Sent to ${esc(sq.name)}.</b>`);
+    } catch(e){ if (e.gone) return gone(rid, "That result was already dealt with on another phone or by the coach."); b.disabled = false; b.dataset.sure = ""; b.textContent = "Send"; msg.textContent = "Not sent: " + netErr(e); } });
+  c.querySelectorAll("[data-wno]").forEach(b => b.onclick = async () => {
+    const rid = b.dataset.wno, w = W(rid), msg = box(rid).querySelector(".wmsg");
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Tap again: not our shooter"; return; }
+    b.disabled = true;
+    try { const now = await fs("GET", "review/" + rid); if (!now || fsStr(now, "st") !== "check") return gone(rid, "That result was already dealt with on another phone or by the coach.");
+      await fsPatch("review/" + rid, {j: JSON.stringify(w.j), st: "gone", to: "", key: "", why: w.why, cand: JSON.stringify(w.cand), rel: w.rel, by: "range", at: Date.now()});   // sheet kept: the coach can put it back
+      gone(rid, ""); }
+    catch(e){ b.disabled = false; msg.textContent = "Couldn't do that: " + netErr(e); } });
+}
 /* ---- sending ---- */
 const rngDate = d => { const m = String(d || "").match(/(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : ""; };
 const ridOf = r => (rngDate(r.date) + "-r" + r.relay + "-l" + r.lane + "-" + String(r.time).replace(/\D/g, "")).replace(/[^a-z0-9-]/gi, "");
@@ -554,8 +671,10 @@ async function sendAll(){
   busy = false; draw();
   const n = st => lanes.filter(l => l.state === st).length, failed = n("failed");
   $("#readMsg").innerHTML = failed ? `<b style="color:var(--crit)">${failed} result${failed === 1 ? "" : "s"} not sent yet (${esc(lanes.find(l => l.state === "failed").err)}).</b> They will be sent when the internet is back, or tap Try again.`
-    : `<b style="color:var(--good)">✓ Done.</b> ${n("sent")} sent to shooters${n("coach") ? `, ${n("coach")} sent to the coach to check` : ""}${n("earlier") ? `, ${n("earlier")} uploaded earlier` : ""}. Nothing more to do.`;
+    : `<b style="color:var(--good)">✓ Done.</b> ${n("sent")} sent to shooters${n("coach") ? `, ${n("coach")} for you to check` : ""}${n("earlier") ? `, ${n("earlier")} uploaded earlier` : ""}.`;
   $("#retryRow").hidden = !failed;
+  await loadWaiting();
+  if (waiting.length && !failed) $("#readMsg").insertAdjacentHTML("beforeend", `<br><b style="color:var(--warn)">${waiting.length} need${waiting.length === 1 ? "s" : ""} you to choose the shooter: see the list above.</b>`);
 }
 $("#retryBtn").onclick = sendAll;
 window.addEventListener("online", () => { if (lanes.some(l => l.state === "failed")) sendAll(); });
@@ -591,8 +710,8 @@ $("#pdfIn").onchange = async e => {
 function laneLine(l){
   const sq = l.to && shooterOf(l.to);
   if (l.state === "sent") return `<span class="how ok">✓ Sent to ${esc(sq.name)}</span>`;
-  if (l.state === "coach") return `<span class="how">→ Sent to the coach to check: ${esc(l.why)}</span>`;
-  if (l.state === "earlier") return `<span class="how ok">Uploaded earlier${l.earlier.n ? ` · ${esc(l.earlier.n)}` : l.earlier.st === "check" ? " · with the coach to check" : ""}</span>`;
+  if (l.state === "coach") return `<span class="how">→ Choose the shooter in the list above: ${esc(l.why)}</span>`;
+  if (l.state === "earlier") return `<span class="how ok">Uploaded earlier${l.earlier.n ? ` · ${esc(l.earlier.n)}` : l.earlier.st === "check" ? " · in the Choose the shooter list" : ""}</span>`;
   if (l.state === "failed") return `<span class="how" style="color:var(--crit)">Not sent yet: ${esc(l.err)}</span>`;
   return `<span class="how">Sending…</span>`;
 }
@@ -605,7 +724,7 @@ function draw(){
           <span class="score"><b>${l.r.total}</b><span class="label">${l.r.xs}x</span></span>
           ${laneLine(l)}</div>`).join("")}</div></div>`; }).join("");
 }
-window.__rm = {lanes: () => lanes, matchName, squad: () => squad};
+window.__rm = {lanes: () => lanes, matchName, squad: () => squad, waiting: () => waiting, reloadWaiting: () => loadWaiting()};
 boot();
 </script>
 
