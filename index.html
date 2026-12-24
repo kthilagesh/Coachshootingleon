@@ -228,6 +228,8 @@ textarea{min-height:72px;resize:vertical}
 .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{flex:1;border:0;border-radius:0;justify-content:center;border-left:1px solid var(--line)}
 .seg button:first-child{border-left:0}
+.list .grph{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;font:600 12px/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--soft);border-bottom:1px solid var(--line)}
+.list .grph span{font-family:"IBM Plex Mono",monospace;font-size:12px}
 .stline{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
 .stchip{font-size:13px;padding:6px 10px;min-height:34px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-weight:500}
 .stchip.ok{color:var(--good);border-color:color-mix(in srgb,var(--good) 35%,var(--line))}
@@ -405,6 +407,32 @@ const SPR = [3,5,10,20];
 const EVENTS = {slow:"3P Slow Event", rapid:"3P Military Rapid Event"};
 const evOf = s => s?.event === "rapid" ? "rapid" : "slow";
 const evShort = s => evOf(s) === "rapid" ? "Mil Rapid" : "Slow";
+// a shooter fires either the Slow or the Military Rapid 300m 3P event: set in his details, else worked out from his own sessions (range sheets don't say)
+function shEv(sh){
+  if (sh?.event300 === "slow" || sh?.event300 === "rapid") return sh.event300;
+  const L = state.sessions.filter(s => s.shooterId === sh?.id && discKey(s) === "300-3p" && s.source?.kind !== "range" && !isDry(s));
+  return L.filter(s => evOf(s) === "rapid").length > L.length / 2 ? "rapid" : "slow";
+}
+const GRP_ORDER = ["300-3p:slow", "300-3p:rapid", "300pr", "50-3p", "50pr", "10ar"];
+const grpKey = s => { if (discKey(s) !== "300-3p") return discKey(s); const e = shooterById(s.shooterId)?.event300; return "300-3p:" + (e === "slow" || e === "rapid" ? e : evOf(s)); };   // the coach's setting decides for all his 300m sessions
+const grpLabel = k => k === "300-3p:slow" ? "300m 3P · Slow event" : k === "300-3p:rapid" ? "300m 3P · Military Rapid event" : k === "none" ? "No sessions yet" : (DISC[k]?.name || k);
+const grpShort = k => k === "300-3p:slow" ? "300m 3P · Slow" : k === "300-3p:rapid" ? "300m 3P · Mil Rapid" : (DISC[k]?.short || k);
+function shGroup(sh){
+  if (sh?.event300 === "slow" || sh?.event300 === "rapid") return "300-3p:" + sh.event300;
+  const cnt = {}; for (const s of state.sessions) if (s.shooterId === sh.id && !isDry(s)) cnt[discKey(s)] = (cnt[discKey(s)] || 0) + 1;
+  const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+  return !top ? "none" : top === "300-3p" ? "300-3p:" + shEv(sh) : top;
+}
+const grpRank = k => { const i = GRP_ORDER.indexOf(k); return k === "none" ? 99 : i < 0 ? 50 : i; };
+const dMon = d => { const t = new Date((d || "") + "T12:00:00"); return isNaN(t) ? "" : t.toLocaleDateString(undefined, {day: "numeric", month: "short"}); };
+// range results follow the shooter's event (also the ones already received)
+async function alignRangeEvents(){
+  if (MODE !== "coach" || !state.db) return;
+  for (const s of state.sessions.filter(x => x.source?.kind === "range" && discKey(x) === "300-3p")) {
+    const sh = shooterById(s.shooterId); if (!sh) continue;
+    const ev = shEv(sh); if (evOf(s) !== ev) { try { await state.db.collection("sessions").doc(s.id).update({event: ev, updatedAt: Date.now()}); } catch(e){} }
+  }
+}
 
 const sprOf = s => SPR.includes(Number(s?.spr)) ? Number(s.spr) : 10;
 const seriesN = s => Math.max(1, Math.ceil(perPosOf(s) / sprOf(s)));
@@ -516,17 +544,21 @@ function renderSquad(){
   const appOf = id => { const sub = state.sessions.filter(s => s.shooterId === id && s.syncedAt);
     if (!sub.length) return null; const l = sub.reduce((a,b) => (b.updatedAt||0) > (a.updatedAt||0) ? b : a); return {av: Number(l.av) || 0, at: l.updatedAt}; };
   const appChip = id => { const a = appOf(id); if (!a) return "";
-    return a.av >= APP_BUILD ? ` · <span class="appv ok">✓ App up to date</span>` : ` · <span class="appv old">Old app · last sent ${esc(fmtDate(new Date(a.at).toISOString().slice(0,10)))}</span>`; };
+    return a.av >= APP_BUILD ? ` · <span class="appv ok">✓ App up to date</span>` : ` · <span class="appv old">Old app</span>`; };
   const appStats = (() => { let up = 0, old = 0, none = 0; for (const sh of shooters) { const a = appOf(sh.id); if (!a) none++; else if (a.av >= APP_BUILD) up++; else old++; } return {up, old, none}; })();
-  let rows = shooters.map(sh => {
+  const rowOf = sh => {
     const ss = sessionsFor(sh.id); const last = ss.find(x => !noScore(x)); const lc = last ? calc(last) : null;
     const best = ss.reduce((m,s)=>{const c=calc(s); return c.avg!==null && (m===null || c.avg>m.avg) ? c : m;}, null);
     return `<button class="item" data-go="${esc(sh.id)}">
       <span class="name">${esc(shooterLabel(sh))}</span>
       <span class="score">${lc ? `<b>${fmtNum(lc.total)}</b><span class="label">last · of ${lc.max}</span>` : ss.length ? `<b>${ss.length}</b><span class="label">session${ss.length === 1 ? "" : "s"} · no score</span>` : `<span class="label">No sessions</span>`}</span>
-      <span class="sub">${sh.approved ? "" : `<b style="color:var(--warn)">Awaiting approval</b> · `}${sh.serviceNo ? "ID " + esc(sh.serviceNo) : "No ID"} · ${ss.length} session${ss.length===1?"":"s"}${best ? ` · best avg <span class="num">${best.avg.toFixed(2)}</span>/shot` : ""}${MODE === "coach" ? appChip(sh.id) : ""}</span>
+      <span class="sub">${sh.approved ? "" : `<b style="color:var(--warn)">Awaiting approval</b> · `}${ss[0]?.date ? `<b>Last ${esc(dMon(ss[0].date))}</b> · ` : ""}${sh.serviceNo ? "ID " + esc(sh.serviceNo) : "No ID"} · ${ss.length} session${ss.length===1?"":"s"}${best ? ` · best avg <span class="num">${best.avg.toFixed(2)}</span>/shot` : ""}${MODE === "coach" ? appChip(sh.id) : ""}</span>
     </button>`;
-  }).join("");
+  };
+  let rows;
+  if (MODE === "coach") { const by = {}; for (const sh of shooters) (by[shGroup(sh)] = by[shGroup(sh)] || []).push(sh);
+    rows = Object.keys(by).sort((a, b) => grpRank(a) - grpRank(b) || a.localeCompare(b)).map(k => `<div class="grph">${esc(grpLabel(k))}<span>${by[k].length}</span></div>` + by[k].map(rowOf).join("")).join(""); }
+  else rows = shooters.map(rowOf).join("");
   const P_HERO = `<div class="hero">
       <div class="eyebrow">${MODE === "coach" ? "Coach app" : "Shooter app"} · Rifle 10m · 50m · 300m</div>
       <h1>Squad</h1>
@@ -799,29 +831,32 @@ let trFor = null, trSel = null, trCmp = "";
 const TR_PER = [["15","Last 15"],["90","3 months"],["all","All"]];
 const trAgo = s => (Date.now() - new Date((s.date || "") + "T12:00:00").getTime()) / 864e5;
 const trDateOk = s => /^\d{4}-\d{2}-\d{2}$/.test(s.date || "") && Number.isFinite(new Date(s.date + "T12:00:00").getTime());
+const trEv = list => { const k = lsGet("rc-tr-ev") || "all"; const evs = new Set(list.filter(s => discKey(s) === "300-3p").map(evOf)); return evs.size > 1 && (k === "slow" || k === "rapid") ? k : "all"; };
 const trKind = list => { const k = lsGet("rc-tr-kind") || "all"; return k !== "all" && list.some(s => (s.kind || "Practice") === k) ? k : "all"; };
-function trFilter(list, kind){   // list newest first -> filtered, oldest first
+function trFilter(list, kind, ev = "all"){   // list newest first -> filtered, oldest first
   const per = lsGet("rc-tr-per") || "15";
-  let l = list.filter(s => trDateOk(s) && (kind === "all" || (s.kind || "Practice") === kind));
+  let l = list.filter(s => trDateOk(s) && (kind === "all" || (s.kind || "Practice") === kind) && (ev === "all" || evOf(s) === ev));
   if (per === "90") l = l.filter(s => trAgo(s) <= 91); else if (per === "15") l = l.slice(0, 15);
   return l.slice().reverse();
 }
 function coachTrend(sh, scored, PL){
   if (trFor !== sh.id) { trFor = sh.id; trSel = null; trCmp = ""; }
   let pos = lsGet("rc-tr-pos") || "all"; if (pos !== "all" && !PL.some(([k]) => k === pos)) pos = "all";
-  const kind = trKind(scored), per = lsGet("rc-tr-per") || "15";
+  const kind = trKind(scored), per = lsGet("rc-tr-per") || "15", ev = trEv(scored);
+  const twoEv = new Set(scored.filter(s => discKey(s) === "300-3p").map(evOf)).size > 1;
   const kinds = [...new Set(scored.map(s => s.kind || "Practice"))];
   const dk = scored[0] ? discKey(scored[0]) : null;
   const others = MODE === "coach" ? state.shooters.filter(o => o.id !== sh.id && sessionsFor(o.id).some(s => discKey(s) === dk && !noScore(s))).sort((a,b) => (a.name||"").localeCompare(b.name||"")) : [];
   if (trCmp && !others.some(o => o.id === trCmp)) trCmp = "";
   const cmpSh = trCmp ? state.shooters.find(o => o.id === trCmp) : null;
-  const mine = trFilter(scored, kind);
-  const theirs = cmpSh ? trFilter(sessionsFor(cmpSh.id).filter(s => discKey(s) === dk && !noScore(s)), kind) : [];
+  const mine = trFilter(scored, kind, ev);
+  const theirs = cmpSh ? trFilter(sessionsFor(cmpSh.id).filter(s => discKey(s) === dk && !noScore(s)), kind, ev) : [];
   const val = (s, k) => { const c = calc(s); return k ? c.pos[k]?.avg ?? null : c.avg; };
   const chip = (grp, v, t, on) => `<button type="button" data-tr="${grp}" data-v="${esc(v)}" aria-pressed="${on}">${esc(t)}</button>`;
   const filters = `<div class="trf">
       ${PL.length > 1 ? `<div class="seg">${chip("pos","all","All",pos==="all")}${PL.map(([k,n]) => chip("pos",k,n,pos===k)).join("")}</div>` : ""}
       ${kinds.length > 1 ? `<div class="seg">${chip("kind","all","All types",kind==="all")}${KINDS.filter(([k]) => kinds.includes(k)).map(([k,t]) => chip("kind",k,t,kind===k)).join("")}</div>` : ""}
+      ${twoEv ? `<div class="seg">${chip("ev","all","Slow + Rapid",ev==="all")}${chip("ev","slow","Slow",ev==="slow")}${chip("ev","rapid","Mil Rapid",ev==="rapid")}</div>` : ""}
       <div class="seg">${TR_PER.map(([k,t]) => chip("per",k,t,per===k)).join("")}</div>
       ${others.length ? `<select id="trCmp" aria-label="Compare with another shooter"><option value="">Compare with…</option>${others.map(o => `<option value="${esc(o.id)}" ${o.id === trCmp ? "selected" : ""}>${esc(o.name || o.serviceNo || "?")}</option>`).join("")}</select>` : ""}
     </div>`;
@@ -878,7 +913,7 @@ function wireTrend(v, sh, scored, PL){
   card.querySelectorAll("[data-tr]").forEach(b => b.onclick = () => { lsSet("rc-tr-" + b.dataset.tr, b.dataset.v); trSel = null; redraw(); });
   const cs = card.querySelector("#trCmp"); if (cs) cs.onchange = () => { trCmp = cs.value; trSel = null; redraw(); };
   card.querySelectorAll("[data-tp]").forEach(r => r.addEventListener("click", () => { trSel = trSel === r.dataset.tp ? null : r.dataset.tp; redraw(); }));
-  card.querySelectorAll("[data-trstep]").forEach(b => b.onclick = () => { const m = trFilter(scored, trKind(scored)), i = m.findIndex(s => s.id === trSel) + Number(b.dataset.trstep); if (m[i]) { trSel = m[i].id; redraw(); } });
+  card.querySelectorAll("[data-trstep]").forEach(b => b.onclick = () => { const m = trFilter(scored, trKind(scored), trEv(scored)), i = m.findIndex(s => s.id === trSel) + Number(b.dataset.trstep); if (m[i]) { trSel = m[i].id; redraw(); } });
   const op = card.querySelector("[data-tropen]"); if (op) op.onclick = () => { const d = document.getElementById("sess-" + op.dataset.tropen); if (!d) return;
     d.open = true; d.scrollIntoView({behavior: "smooth", block: "start"}); d.classList.remove("flash"); void d.offsetWidth; d.classList.add("flash"); };
   const go = card.querySelector("[data-trgo]"); if (go) go.onclick = () => { location.hash = "shooter-" + go.dataset.trgo; };
@@ -906,6 +941,10 @@ function openShooterForm(sh){
       <div class="field"><label for="f-no">ID *</label><input id="f-no" required ${MODE === "shooter" ? "readonly" : ""} value="${esc(sh?.serviceNo)}"></div>
       <div class="field"><label for="f-mob">Mobile</label><input id="f-mob" type="tel" inputmode="tel" ${MODE === "shooter" ? "readonly" : ""} value="${esc(sh?.mobile ?? "")}"></div>
       ${MODE === "shooter" ? `<div class="field full"><label for="f-code">Approval code</label><input id="f-code" readonly value="${esc(sh?.coachCode ?? "")}"></div>` : `<input id="f-code" type="hidden" value="${esc(sh?.coachCode ?? "")}">`}
+      ${MODE === "coach" ? `<div class="field full"><label for="f-ev">300m 3P event</label><select id="f-ev">
+        <option value="" ${sh?.event300 ? "" : "selected"}>Work it out from his sessions${sh ? ` (now: ${shEv(sh) === "rapid" ? "Military Rapid" : "Slow"})` : ""}</option>
+        <option value="slow" ${sh?.event300 === "slow" ? "selected" : ""}>Slow event</option><option value="rapid" ${sh?.event300 === "rapid" ? "selected" : ""}>Military Rapid event</option></select>
+        <span class="muted" style="font-size:13px">Range results for him are filed under this event.</span></div>` : ""}
       <details class="more full" open><summary>Rifle, sight, goals, notes</summary><div class="fields">
       <div class="field full"><label for="f-rifle">Rifle & ammunition</label><input id="f-rifle" placeholder="e.g. Grünig 300 · .308 Win, Lapua 185gr" value="${esc(sh?.rifle)}"></div>
       <div class="field"><label for="f-clickmm">Sight click moves the hit (mm)</label><input id="f-clickmm" inputmode="decimal" placeholder="e.g. 2" value="${esc(sh?.clickMm ?? "")}"></div>
@@ -933,8 +972,9 @@ function openShooterForm(sh){
       if (!ok) { p.querySelector("#shConfirm").innerHTML = `<div class="err">Your approval doesn't match. Ask your coach.</div>`; return; } }
     data.fromShooter = !!sh?.fromShooter;
     data.approved = true;
+    data.event300 = MODE === "coach" ? ($("#f-ev")?.value || null) : (sh?.event300 ?? null);
     const id = sh?.id || uid();
-    try { await state.db.collection("shooters").doc(id).set(data); closeSheet(); toast(sh ? "Shooter saved" : "Shooter added"); if (!sh) location.hash = "shooter-"+id; }
+    try { await state.db.collection("shooters").doc(id).set(data); closeSheet(); toast(sh ? "Shooter saved" : "Shooter added"); if (!sh) location.hash = "shooter-"+id; alignRangeEvents(); }
     catch(err){ toast("Couldn't save: " + (err.message||err.code||"check your access")); }
   };
   const del = p.querySelector("#delSh");
@@ -2935,13 +2975,14 @@ function coachAnalysis(ss){
 // 7 + 8. squad table and training load (Squad screen)
 function squadAnalysis(shooters){
   if (MODE !== "coach" || !shooters.length) return "";
-  const counts = {}; for (const s of state.sessions) counts[discKey(s)] = (counts[discKey(s)] || 0) + 1;
-  const discs = Object.keys(counts).sort((a,b) => counts[b] - counts[a]); if (!discs.length) return "";
-  let dk = lsGet("rc-sq-disc"); if (!discs.includes(dk)) dk = discs[0];
-  const tgt = Number(lsGet("rc-sq-target-" + dk)) || null, now = Date.now(), day = 864e5;
+  const counts = {}; for (const s of state.sessions) if (!isDry(s)) counts[grpKey(s)] = (counts[grpKey(s)] || 0) + 1;
+  const discs = Object.keys(counts).sort((a,b) => grpRank(a) - grpRank(b) || counts[b] - counts[a]); if (!discs.length) return "";
+  let dk = lsGet("rc-sq-disc"); if (dk === "300-3p") dk = "300-3p:slow"; if (!discs.includes(dk)) dk = discs[0];
+  const tgt = Number(lsGet("rc-sq-target-" + dk) ?? (dk === "300-3p:slow" ? lsGet("rc-sq-target-300-3p") : null)) || null, now = Date.now(), day = 864e5;
+  const inEv = sh => shGroup(sh) === dk || sessionsFor(sh.id).some(s => grpKey(s) === dk && !noScore(s));   // the table lists only this event's shooters; training load keeps everyone
   const ago = s => (now - new Date((s.date || "") + "T12:00:00").getTime()) / day;
   const rows = shooters.map(sh => {
-    const ss = sessionsFor(sh.id).filter(s => discKey(s) === dk && !noScore(s)), cs = ss.map(s => ({s, c: calc(s)})).filter(x => x.c.avg !== null);
+    const ss = sessionsFor(sh.id).filter(s => grpKey(s) === dk && !noScore(s)), cs = ss.map(s => ({s, c: calc(s)})).filter(x => x.c.avg !== null);
     const mean = l => { const t = l.reduce((a,x)=>a+x.c.total,0), n = l.reduce((a,x)=>a+x.c.shots,0); return n ? t/n : null; };
     const recent = mean(cs.slice(0, 3)), best = cs.length ? Math.max(...cs.map(x => x.c.avg)) : null;
     const a1 = mean(cs.filter(x => ago(x.s) <= 28)), a0 = mean(cs.filter(x => ago(x.s) > 28 && ago(x.s) <= 56)), chg = a1 !== null && a0 !== null ? a1 - a0 : null;
@@ -2955,7 +2996,8 @@ function squadAnalysis(shooters){
   let [sk, sdir] = (lsGet("rc-sq-sort") || "recent:-1").split(":"); sdir = Number(sdir) || -1;
   const SQK = {name: r => (r.sh.name || "").toLowerCase(), recent: r => r.recent, best: r => r.best, chg: r => r.chg, sd: r => r.sd};
   if (!SQK[sk]) sk = "recent";
-  const has = rows.filter(r => SQK[sk](r) !== null), none = rows.filter(r => SQK[sk](r) === null);
+  const evRows = rows.filter(r => inEv(r.sh));
+  const has = evRows.filter(r => SQK[sk](r) !== null), none = evRows.filter(r => SQK[sk](r) === null);
   has.sort((a,b) => { const p = SQK[sk](a), q = SQK[sk](b); const d = sk === "name" ? p.localeCompare(q) : p - q; return d * sdir || (b.recent ?? -1) - (a.recent ?? -1); });
   none.sort((a,b) => (a.sh.name || "").localeCompare(b.sh.name || ""));
   const ranked = has.concat(none);
@@ -2966,7 +3008,7 @@ function squadAnalysis(shooters){
   const load = `<div class="tablewrap"><table class="anat sq"><thead><tr><th>Shooter</th><th>7 days</th><th>28 days</th><th>Last</th></tr></thead><tbody>${rows.slice().sort((a,b) => (b.m4Shots - a.m4Shots)).map(r => `<tr><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td>
       <td class="num">${r.w} / ${r.wShots}</td><td class="num">${r.m4} / ${r.m4Shots}</td><td class="num ${r.idle === null || r.idle >= 14 ? "warnt" : r.idle >= 7 ? "amber" : ""}">${r.lastD ? esc(dShort(r.lastD)) + (r.idle >= 7 ? `<br><small>${r.idle} days</small>` : "") : "never"}</td></tr>`).join("")}</tbody></table></div>`;
   const idle7 = rows.filter(r => r.idle === null || r.idle >= 7).length;
-  return anaCard("Squad table", "average per shot", `<div class="row" style="flex-wrap:wrap;gap:8px"><select id="sqDisc" aria-label="Event">${discs.map(d => `<option value="${esc(d)}" ${d === dk ? "selected" : ""}>${esc(DISC[d]?.short || d)}</option>`).join("")}</select>
+  return anaCard("Squad table", "average per shot", `<div class="row" style="flex-wrap:wrap;gap:8px"><select id="sqDisc" aria-label="Event">${discs.map(d => `<option value="${esc(d)}" ${d === dk ? "selected" : ""}>${esc(grpShort(d))}</option>`).join("")}</select>
       <label class="muted" style="font-size:13px;display:flex;align-items:center;gap:6px">Target <input id="sqTgt" inputmode="decimal" placeholder="e.g. 9.0" value="${tgt ?? ""}" style="width:80px"></label></div>${table}
       <p class="anan">Recent = last 3 sessions. 4 wk = last 4 weeks against the 4 weeks before. Steady = spread of the last 5 session averages (lower is steadier). Grouping prac sessions left out.</p>`) +
     anaCard("Training load", idle7 ? `${idle7} not shot in 7 days` : "all active", `${load}<p class="anan">Sessions / shots fired, sighters and dry-practice calls included. Amber = 7 days or more without a session, red = 14 or more.</p>`);
@@ -3899,7 +3941,7 @@ function rangeSession(j, shooterId, old){
     const sh = z.sh.filter(q => Number.isFinite(q[3]) && Number.isFinite(q[4])).map(q => ({x: q[3], y: q[4]}));
     const s = z.sg ? -1 : (cnt[z.p] = (cnt[z.p] ?? -1) + 1); if (!sh.length) continue;
     const same = plots.find(pl => pl.p === z.p && pl.s === s); if (same) same.sh.push(...sh); else plots.push({p: z.p, s, sh, src: "range", imported: true}); }
-  const base = {shooterId, date: rngDate(j.d), kind: KINDS.some(k => k[0] === j.k) ? j.k : "Match", disc, perPos, dgeom: null, dpos: null, event: "slow", timeLimit: null,
+  const base = {shooterId, date: rngDate(j.d), kind: KINDS.some(k => k[0] === j.k) ? j.k : "Match", disc, perPos, dgeom: null, dpos: null, event: disc === "300-3p" && shooterById(shooterId) ? shEv(shooterById(shooterId)) : "slow", timeLimit: null,
     format: disc === "300-3p" ? (perPos === 40 ? "3x40" : "3x20") : null, spr: 10, series, x, range: j.club || "",
     source: {kind: "range", rid: j.rid, relay: j.relay || "", lane: j.lane || "", comp: j.comp || "", org: j.org || "", time: j.time || "", sheet: j.sn || "", pdf: !!j.pdf}, rngAt: Number(j.at) || Date.now()};
   if (old) {
@@ -4533,6 +4575,7 @@ route();
   if (!lsGet("rc-seen-ver") && !(MODE === "coach" ? (state.sessions.length || state.shooters.length) : me())) lsSet("rc-seen-ver", APP_VERSION);   // new install
   state.ready = true; route(); checkFbHash();
   if (MODE === "coach") { window.addEventListener("online", () => syncFromTally(false)); setTimeout(() => syncFromTally(false), 1500); setTimeout(() => autoReadAll(), 4000); }
+  if (MODE === "coach") setTimeout(() => alignRangeEvents(), 6000);
   if (MODE === "coach") { syncApproved(); document.addEventListener("visibilitychange", () => { if (!document.hidden) { syncApproved(); cloudSync(false); } });
     setTimeout(() => cloudSync(false), 3500); window.addEventListener("online", () => cloudSync(false)); }
   const rngGo = () => MODE === "coach" ? fetchRangeCoach(false) : fetchRangeShooter(false);
