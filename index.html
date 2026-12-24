@@ -166,7 +166,15 @@ table.series tr.grand td{font-weight:700;background:var(--soft)}
 .anal{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.4}.anal .pos{font-size:11px}
 .anat{width:100%;border-collapse:collapse;font-size:13.5px}.anat th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;text-align:left;padding:6px 6px;border-bottom:1px solid var(--line)}
 .anat td{padding:7px 6px;border-bottom:1px solid var(--line);white-space:nowrap}.anat td.num,.anat th:not(:first-child){text-align:right}.anat.sq td:nth-child(2),.anat.sq th:nth-child(2){text-align:left}
-.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.anat td small{font-size:11px}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+/* squad table and training load: rank and name stay put when the table slides sideways */
+.anat.sq{border-collapse:separate;border-spacing:0}
+.anat.sq th:first-child,.anat.sq td:first-child,.anat.sq.rk th:nth-child(2),.anat.sq.rk td:nth-child(2){position:sticky;left:0;z-index:1;background:var(--surface)}
+.anat.sq.rk th:first-child,.anat.sq.rk td:first-child{box-sizing:border-box;width:2em;min-width:2em;max-width:2em}
+.anat.sq.rk th:nth-child(2),.anat.sq.rk td:nth-child(2){left:2em}
+.anat.sq:not(.rk) td:first-child,.anat.sq.rk td:nth-child(2){white-space:normal;min-width:8em;max-width:10.5em;line-height:1.25;text-align:left}
+.anat.sq:not(.rk) td:first-child *,.anat.sq.rk td:nth-child(2) *{text-align:left}
+.anat.sq:not(.rk) th:first-child,.anat.sq:not(.rk) td:first-child,.anat.sq.rk th:nth-child(2),.anat.sq.rk td:nth-child(2){box-shadow:inset -1px 0 0 var(--line)}.anat td small{font-size:11px}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted)}.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
 .zerow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.zerosvg{width:180px!important;flex:0 0 auto;background:var(--surface);border-radius:50%}
 .okt{color:var(--good);font-weight:600}.warnt{color:var(--crit)}.amber{color:var(--warn);font-weight:600}
@@ -220,6 +228,19 @@ textarea{min-height:72px;resize:vertical}
 .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{flex:1;border:0;border-radius:0;justify-content:center;border-left:1px solid var(--line)}
 .seg button:first-child{border-left:0}
+.stline{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
+.stchip{font-size:13px;padding:6px 10px;min-height:34px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-weight:500}
+.stchip.ok{color:var(--good);border-color:color-mix(in srgb,var(--good) 35%,var(--line))}
+.stchip.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,var(--line));background:color-mix(in srgb,var(--warn) 8%,var(--surface));font-weight:600}
+.sqtabs{display:flex;width:100%;margin:0 0 14px}.sqtabs button{flex:1;padding:10px 6px;font-weight:600}.sqtabs .tdot{color:var(--warn);font-size:11px;vertical-align:2px}
+details.card.fold{display:block;padding:0}
+details.card.fold>summary{list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:14px 16px;cursor:pointer;min-height:52px}
+details.card.fold>summary::-webkit-details-marker{display:none}
+details.card.fold>summary h2{margin:0;flex:1 1 auto}
+details.card.fold>summary .label{order:3;flex-basis:100%;margin:0}
+details.card.fold>summary .chev{order:2;width:10px;height:10px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:-4px 4px 0 0;transition:transform .15s}
+details.card.fold[open]>summary .chev{transform:rotate(-135deg);margin-top:4px}
+details.card.fold>.foldin{display:flex;flex-direction:column;gap:10px;padding:0 16px 16px}
 .trf{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}.trf .seg button{padding:8px 10px;font-size:14px;white-space:nowrap}.trf select{min-height:40px}
 .trinfo{margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
 details.sess.flash{animation:trflash 1.6s ease-out}@keyframes trflash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
@@ -506,8 +527,7 @@ function renderSquad(){
       <span class="sub">${sh.approved ? "" : `<b style="color:var(--warn)">Awaiting approval</b> · `}${sh.serviceNo ? "ID " + esc(sh.serviceNo) : "No ID"} · ${ss.length} session${ss.length===1?"":"s"}${best ? ` · best avg <span class="num">${best.avg.toFixed(2)}</span>/shot` : ""}${MODE === "coach" ? appChip(sh.id) : ""}</span>
     </button>`;
   }).join("");
-  v.innerHTML = whatsNewCard() + `
-    <div class="hero">
+  const P_HERO = `<div class="hero">
       <div class="eyebrow">${MODE === "coach" ? "Coach app" : "Shooter app"} · Rifle 10m · 50m · 300m</div>
       <h1>Squad</h1>
       <div class="coachcard">
@@ -519,34 +539,40 @@ function renderSquad(){
       </div>
       <div style="font-size:14px;opacity:.9;max-width:52ch">${MODE === "coach" ? "Your squad record: shooter submissions arrive here, and you can log sessions for any shooter." : "Log every session, score your targets and submit them to your coach."}</div>
       <div class="positions"><span class="pchip"><span class="dot" style="background:#f59e0b;color:#1f1300"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="6" r="2.2"/><path d="M8 8.5l1 6.5M9 15h5.5v7M9 15l-3.5 7h-2.5M8.5 10.5l5 0.5M3 11.5l19-1.6"/></svg></span>Kneeling</span><span class="pchip"><span class="dot" style="background:#3b82f6;color:#fff"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="13" r="2.2"/><path d="M7 15.2l10 2.6M17 17.8l5 1.2M17 17.8l4.5-0.6M6.5 12.5l4.5-1.5M1.5 11.8l15-3"/></svg></span>Prone</span><span class="pchip"><span class="dot" style="background:#ec4899;color:#fff"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="4" r="2.2"/><path d="M9 6.5v8.5M9 15l-2.5 7M9 15l2.5 7M9 8.5l5 1M3 8.8l19-1.6"/></svg></span>Standing</span></div>
-    </div>
-    <div class="row"><span class="spacer"></span><button id="addShooter">+ Shooter</button></div>
-    <div class="strip">
+    </div>`;
+  const P_ADD = `<div class="row"><span class="spacer"></span><button id="addShooter">+ Shooter</button></div>`, P_STRIP = `<div class="strip">
       <div><div class="label">Shooters</div><div class="v">${state.shooters.length}</div></div>
       <div><div class="label">Sessions this month</div><div class="v">${thisMonth}</div></div>
       <div><div class="label">Target photos</div><div class="v">${photos}</div></div>
-    </div>
-    ${MODE === "coach" ? syncCard() + rangeCard() + cloudCard() : unsentBanner()}
-    ${MODE === "coach" && shooters.length ? `<div class="appsum"><b>App version</b> · <span class="appv ok">${appStats.up} up to date</span> · <span class="appv old">${appStats.old} on an old app</span> · ${appStats.none} not submitted yet<br><span class="muted">From each shooter's last submitted session. A shooter shows as up to date after they submit once from the new version.</span></div>` : ""}
-    ${shooters.length ? `<div class="list">${rows}</div>` : `
+    </div>`;
+  const P_LIST = `${shooters.length ? `<div class="list">${rows}</div>` : `
       <div class="card">
         <h2>Start the record</h2>
         <p class="muted" style="margin:0">Add each shooter once. Then log every 300m 3P session against them: series scores for kneeling, prone and standing, inner tens, conditions, coach remarks and a photo of each target card. Scores, trends and photos build up shooter-wise.</p>
         <div><button class="primary" id="addFirst">Add first shooter</button></div>
-      </div>`}
-    ${squadAnalysis(shooters)}
-    ${state.shooters.length ? `<button class="quick" id="quickPlot">${quickTarget()}<span><b>Plot shots now</b><span class="muted" style="font-size:14px">Tap where each shot hit on the target. Score and group size work out as you go.</span></span></button>` : ""}
-    <div class="card" style="gap:8px">
+      </div>`}`;
+  const P_QUICK = `${state.shooters.length ? `<button class="quick" id="quickPlot">${quickTarget()}<span><b>Plot shots now</b><span class="muted" style="font-size:14px">Tap where each shot hit on the target. Score and group size work out as you go.</span></span></button>` : ""}`, P_INST = `<div class="card" style="gap:8px">
       ${MODE === "coach" ? `<h2 style="font-size:17px">Install</h2><p style="margin:0;font-size:14px">Add Range Card Coach to your home screen so it opens like an app and works offline.</p>` : `<h2 style="font-size:17px">How to send your scores</h2>
       <p style="margin:0;font-size:14px">Open a session, tap <b>Submit to coach</b>, then tap <b>Submit to coach</b> again on the form. That's all. Your coach gets it automatically.</p>`}
       <div class="row"><button id="instBtn" class="primary" hidden>Install app</button></div>
-    </div>
-    <details class="more"><summary>More: export, emergency backup</summary>
+    </div>`, P_MORE = `<details class="more"><summary>More: export, emergency backup</summary>
       <div style="display:flex;flex-direction:column;gap:10px;padding-top:10px">
         <p class="muted" style="margin:0;font-size:13px">Only needed if you change phones or your coach asks for a file. Sessions you've submitted are already safe with your coach.</p>
         <div class="row"><button id="bkOut">Emergency backup</button><label class="btn" for="bkIn">Restore</label><input id="bkIn" type="file" accept="application/json,.json" hidden><button id="csvBtn">Export CSV</button></div>
       </div>
     </details>`;
+  if (MODE === "coach") {
+    const st = coachStatus(shooters, appStats), sqt = ["squad","analysis","setup"].includes(sqTab) ? sqTab : "squad";
+    const tabs = `<div class="seg sqtabs" role="tablist">${[["squad","Squad"],["analysis","Analysis"],["setup","Setup"]].map(([k,t]) => `<button type="button" role="tab" data-sqtab="${k}" aria-selected="${sqt === k}" aria-pressed="${sqt === k}">${t}${k === "setup" && st.warn ? ' <span class="tdot" aria-label="needs attention">●</span>' : ""}</button>`).join("")}</div>`;
+    const body = sqt === "analysis" ? (squadAnalysis(shooters) || `<div class="card"><p class="muted" style="margin:0">The squad table and training load appear here once shooters have scored sessions.</p></div>`)
+      : sqt === "setup" ? foldCard("sync", syncCard(), !lsGet(SYNC_KEY)) + foldCard("range", rangeCard(), st.rangeAct) + foldCard("backup", cloudCard(), st.backupAct) + appCard(shooters, appStats, appOf) + P_INST + P_MORE
+      : P_HERO + P_ADD + P_STRIP + P_LIST + P_QUICK;
+    v.innerHTML = whatsNewCard() + st.html + tabs + body;
+    v.querySelectorAll("[data-sqtab]").forEach(b => b.onclick = () => { sqTab = b.dataset.sqtab; lsSet("rc-sq-tab", sqTab); route(); window.scrollTo(0, 0); });
+    v.querySelectorAll("[data-stgo]").forEach(b => b.onclick = () => { const k = b.dataset.stgo; sqTab = "setup"; lsSet("rc-sq-tab", sqTab); foldOpen[k] = true; route();
+      const d = document.getElementById("fd-" + k); if (d) { d.open = true; d.scrollIntoView({block: "start"}); window.scrollBy(0, -80); } });
+    v.querySelectorAll("details.fold > summary").forEach(sm => sm.addEventListener("click", () => { const d = sm.parentElement; foldOpen[d.id.slice(3)] = !d.open; }));   // only the coach's own taps are remembered
+  } else v.innerHTML = whatsNewCard() + P_HERO + P_ADD + P_STRIP + unsentBanner() + P_LIST + squadAnalysis(shooters) + P_QUICK + P_INST + P_MORE;
   v.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { location.hash = "shooter-" + b.dataset.go; });
   wireSquadAnalysis(v);
   const a = $("#addShooter"); if (a) a.onclick = () => openShooterForm();
@@ -2935,7 +2961,7 @@ function squadAnalysis(shooters){
   const ranked = has.concat(none);
   const sqh = (k, t, first) => `<button type="button" class="sqh" data-sqs="${k}" data-first="${first}" aria-label="Sort by ${t}">${t}${sk === k ? (sdir > 0 ? " ▲" : " ▼") : ""}</button>`;
   const f2 = v => v === null ? "–" : v.toFixed(2);
-  const table = `<div class="tablewrap"><table class="anat sq"><thead><tr><th>#</th><th>${sqh("name","Shooter",1)}</th><th>${sqh("recent","Recent",-1)}</th><th>${sqh("best","Best",-1)}</th><th>${sqh("chg","4 wk",-1)}</th><th>${sqh("sd","Steady",1)}</th>${tgt ? "<th>Target</th>" : ""}</tr></thead><tbody>${ranked.map((r,i) => `<tr><td class="num">${SQK[sk](r) === null || sk === "name" ? "" : i+1}</td><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td><td class="num"><b>${f2(r.recent)}</b></td><td class="num">${f2(r.best)}</td>
+  const table = `<div class="tablewrap"><table class="anat sq rk"><thead><tr><th>#</th><th>${sqh("name","Shooter",1)}</th><th>${sqh("recent","Recent",-1)}</th><th>${sqh("best","Best",-1)}</th><th>${sqh("chg","4 wk",-1)}</th><th>${sqh("sd","Steady",1)}</th>${tgt ? "<th>Target</th>" : ""}</tr></thead><tbody>${ranked.map((r,i) => `<tr><td class="num">${SQK[sk](r) === null || sk === "name" ? "" : i+1}</td><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td><td class="num"><b>${f2(r.recent)}</b></td><td class="num">${f2(r.best)}</td>
       <td class="num ${r.chg === null ? "" : r.chg >= 0 ? "okt" : "warnt"}">${r.chg === null ? "–" : (r.chg >= 0 ? "+" : "") + r.chg.toFixed(2)}</td><td class="num">${r.sd === null ? "–" : "±" + r.sd.toFixed(2)}</td>${tgt ? `<td>${r.recent === null ? "" : r.recent >= tgt ? `<span class="okt">✓</span>` : `<span class="warnt">${(tgt - r.recent).toFixed(2)} short</span>`}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
   const load = `<div class="tablewrap"><table class="anat sq"><thead><tr><th>Shooter</th><th>7 days</th><th>28 days</th><th>Last</th></tr></thead><tbody>${rows.slice().sort((a,b) => (b.m4Shots - a.m4Shots)).map(r => `<tr><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td>
       <td class="num">${r.w} / ${r.wShots}</td><td class="num">${r.m4} / ${r.m4Shots}</td><td class="num ${r.idle === null || r.idle >= 14 ? "warnt" : r.idle >= 7 ? "amber" : ""}">${r.lastD ? esc(dShort(r.lastD)) + (r.idle >= 7 ? `<br><small>${r.idle} days</small>` : "") : "never"}</td></tr>`).join("")}</tbody></table></div>`;
@@ -4379,6 +4405,49 @@ function cloudLine(){
   if (!i) return "Not backed up yet";
   const big = Number(lsGet("rc-cloud-big")) || 0;
   return `Backed up ${new Date(i.at).toLocaleString(undefined, {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"})}${wait ? ` · ${wait} change${wait === 1 ? "" : "s"} waiting` : " · up to date"}${big ? ` · ${big} too large to back up` : ""}`;
+}
+/* ---- coach Squad page: tabs, status line, folded cards ---- */
+let sqTab = lsGet("rc-sq-tab") || "squad";
+const foldOpen = {};
+function foldCard(key, html, auto){   // turn a card into a fold: its heading line stays visible, the rest opens on tap
+  if (!html) return "";
+  const m = html.match(/^\s*<div class="card"[^>]*>\s*(?:<div class="row">(<h2>[\s\S]*?<\/h2>[\s\S]*?)<\/div>|(<h2>[\s\S]*?<\/h2>))/);
+  if (!m) return html;
+  const head = m[1] || m[2], rest = html.slice(m.index + m[0].length).replace(/<\/div>\s*$/, "");
+  const open = foldOpen[key] ?? !!auto;
+  return `<details class="card fold" id="fd-${key}" ${open ? "open" : ""}><summary>${head}<span class="chev" aria-hidden="true"></span></summary><div class="foldin">${rest}</div></details>`;
+}
+const stTime = t => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(undefined, {hour: "2-digit", minute: "2-digit"}) : d.toLocaleDateString(undefined, {day: "2-digit", month: "short"}); };
+function coachStatus(shooters, appStats){
+  const key = !!lsGet(SYNC_KEY), chips = [];
+  const t = Number(lsGet(SYNC_LAST)) || 0;
+  chips.push(!key ? {k: "sync", warn: 1, t: "Add your Tally key"} : t ? {k: "sync", ok: 1, t: "✓ Synced " + stTime(t)} : {k: "sync", warn: 1, t: "Not synced yet"});
+  const a = fbA(), open = rngReview.filter(x => x.st === "check").length;
+  let cant = 0; if (a) { const shs = rvShooters(); cant = state.shooters.filter(sh => sh.approved !== false && !shs.includes(sh)).length; }
+  let rangeAct = false;
+  if (!a && !key) rangeAct = true;   // covered by the Tally key chip
+  else if (!a && rngSwitch) { chips.push({k: "range", warn: 1, t: "Range: one-time switch"}); rangeAct = true; }
+  else if (!a) chips.push({k: "range", t: navigator.onLine ? "Range: connecting…" : "Range: offline"});
+  else if (!(Number(lsGet("rc-rng-at")) || 0)) chips.push({k: "range", t: "Range: not checked yet"});
+  else chips.push(open ? {k: "range", t: `Range: ${open} with range manager`} : {k: "range", ok: 1, t: "✓ Range checked " + stTime(Number(lsGet("rc-rng-at")))});
+  if (cant) { chips.push({k: "range", warn: 1, t: `${cant} can't get range results`}); rangeAct = true; }
+  let ci = null; try { ci = JSON.parse(lsGet(CL_INFO) || "null"); } catch(e){}
+  const wait = Object.keys(clOut()).length; let backupAct = false;
+  if (!key) backupAct = true;   // covered by the Tally key chip
+  else if (!ci) { chips.push({k: "backup", warn: 1, t: "Not backed up yet"}); backupAct = true; }
+  else chips.push({k: "backup", ok: !wait, t: wait ? `Backup: ${wait} waiting` : "✓ Backed up"});
+  if (shooters.length) chips.push(appStats.old ? {k: "app", warn: 1, t: `${appStats.old} on an old app`} : appStats.up ? {k: "app", ok: 1, t: `✓ ${appStats.up} on the latest app`} : {k: "app", t: "No app submissions yet"});
+  const html = `<div class="stline" aria-label="Status">${chips.map(c => `<button type="button" class="stchip${c.warn ? " warn" : c.ok ? " ok" : ""}" data-stgo="${c.k}">${esc(c.t)}</button>`).join("")}</div>`;
+  return {html, warn: chips.some(c => c.warn), rangeAct, backupAct};
+}
+function appCard(shooters, appStats, appOf){
+  if (!shooters.length) return "";
+  const old = shooters.filter(sh => { const a = appOf(sh.id); return a && a.av < APP_BUILD; }), none = shooters.filter(sh => !appOf(sh.id));
+  const nm = L => L.map(sh => esc(sh.name || sh.serviceNo || "?")).join(", ");
+  return foldCard("app", `<div class="card" style="gap:8px"><div class="row"><h2>Shooter app versions</h2><span class="spacer"></span><span class="label">${appStats.up} up to date · ${appStats.old} old · ${appStats.none} not submitted yet</span></div>
+    <p class="muted" style="margin:0;font-size:14px">From each shooter's last submitted session. Their app updates when they open it with internet.</p>
+    ${old.length ? `<p style="margin:0;font-size:14px"><b class="appv old">On an old app:</b> ${nm(old)}</p>` : ""}
+    ${none.length ? `<p style="margin:0;font-size:14px"><b>Not submitted yet:</b> ${nm(none)}</p>` : ""}</div>`, appStats.old > 0 && foldOpen.app);
 }
 function cloudCard(){
   if (MODE !== "coach") return "";
