@@ -91,7 +91,9 @@ async function codeFor(id, mob){
 }
 const KEY = "rc-approved";
 let reg = []; try { reg = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch(e){}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(reg)); } catch(e){} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(reg)); localStorage.setItem("rc-approved-at", String(Date.now())); } catch(e){} };   // RC Coach backs this list up and keeps both devices the same
+const delGet = () => { try { return JSON.parse(localStorage.getItem("rc-approved-del") || "{}"); } catch(e){ return {}; } };
+const delSet = o => { try { localStorage.setItem("rc-approved-del", JSON.stringify(o)); } catch(e){} };
 const message = (n, c) => `Range Card: you are approved, ${n}.\nOpen the app, go to step 2 and enter your approval code: ${c}\nUse the same name, ID and mobile you registered with.\n– Maj K Thilagesh`;
 let current = "";
 function show(n, id, m, c){
@@ -103,12 +105,12 @@ function draw(){
   $("#list").innerHTML = reg.length ? reg.map((r,i) => `<li><span><b>${esc(r.n)}</b><br><span class="mu">ID ${esc(r.id)} · ${esc(r.m)} · ${esc(r.d)}</span></span><code>${esc(r.c)}</code><span class="row" style="flex-wrap:nowrap"><button data-s="${i}">Send</button><button data-r="${i}" aria-label="Remove ${esc(r.n)}">Remove</button></span></li>`).join("")
     : `<li><span class="mu">No shooters approved yet.</span></li>`;
   document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { const r = reg[+b.dataset.s]; show(r.n, r.id, r.m, r.c); scrollTo({top:0, behavior:"smooth"}); });
-  document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { reg.splice(+b.dataset.r, 1); save(); draw(); });
+  document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { const r = reg[+b.dataset.r]; if (r) { const del = delGet(); del[normId(r.id)] = Date.now(); delSet(del); } reg.splice(+b.dataset.r, 1); save(); draw(); });
 }
 async function approve(n, id, m){
   const c = await codeFor(id, m);
   const d = new Date().toLocaleDateString(undefined, {day:"2-digit", month:"short", year:"numeric"});
-  reg = reg.filter(r => !(normId(r.id) === normId(id) && normMob(r.m) === normMob(m))); reg.unshift({n, id, m, c, d}); save(); draw(); drawRegs(); show(n, id, m, c);
+  reg = reg.filter(r => !(normId(r.id) === normId(id) && normMob(r.m) === normMob(m))); reg.unshift({n, id, m, c, d, t: Date.now()}); { const del = delGet(); delete del[normId(id)]; delSet(del); } save(); draw(); drawRegs(); show(n, id, m, c);
   $("#out").scrollIntoView({behavior:"smooth", block:"center"});
 }
 $("#f").addEventListener("submit", async e => {

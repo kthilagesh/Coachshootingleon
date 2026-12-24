@@ -521,7 +521,7 @@ function renderSquad(){
       <div><div class="label">Sessions this month</div><div class="v">${thisMonth}</div></div>
       <div><div class="label">Target photos</div><div class="v">${photos}</div></div>
     </div>
-    ${MODE === "coach" ? syncCard() + rangeCard() : unsentBanner()}
+    ${MODE === "coach" ? syncCard() + rangeCard() + cloudCard() : unsentBanner()}
     ${MODE === "coach" && shooters.length ? `<div class="appsum"><b>App version</b> · <span class="appv ok">${appStats.up} up to date</span> · <span class="appv old">${appStats.old} on an old app</span> · ${appStats.none} not submitted yet<br><span class="muted">From each shooter's last submitted session. A shooter shows as up to date after they submit once from the new version.</span></div>` : ""}
     ${shooters.length ? `<div class="list">${rows}</div>` : `
       <div class="card">
@@ -549,7 +549,8 @@ function renderSquad(){
   wireBackup();
   const qp = $("#quickPlot"); if (qp) qp.onclick = () => quickPlot();
   wireCsv();
-  const sn = $("#syncNow"); if (sn) sn.onclick = () => syncFromTally(true); if (MODE === "coach") wireRangeCard();
+  const sn = $("#syncNow"); if (sn) sn.onclick = () => syncFromTally(true);
+  const cn = $("#clNow"); if (cn) cn.onclick = () => cloudSync(true); if (MODE === "coach") wireRangeCard();
   const sset = $("#syncSet"); if (sset) sset.onclick = openSyncSettings;
   const bb = $("#bkNow"); if (bb) bb.onclick = exportBackup;
 }
@@ -2376,6 +2377,7 @@ const idb = {
     r.onsuccess = () => { this.db = r.result; res(); }; r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("storage is busy in another tab")); }); },
   write(store, fn){ return new Promise((res,rej)=>{ const t = this.db.transaction(store, "readwrite"); fn(t.objectStore(store));
     t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error("the phone's storage may be full")); }); },
+  get(store, key){ return new Promise((res,rej)=>{ const t = this.db.transaction(store); const g = t.objectStore(store).get(key); t.oncomplete = () => res(g.result); t.onerror = () => rej(t.error); }); },
   getAll(store){ return new Promise((res,rej)=>{ const t = this.db.transaction(store); const os = t.objectStore(store); const ks = os.getAllKeys(), vs = os.getAll();
     t.oncomplete = () => res(ks.result.map((k,i)=>[k, vs.result[i]])); t.onerror = () => rej(t.error); }); }
 };
@@ -2386,13 +2388,13 @@ const emit = name => listeners[name].forEach(f => f(snapOf(name)));
 const localDb = { collection(name){ return {
   onSnapshot(cb){ listeners[name].push(cb); cb(snapOf(name)); return () => {}; },
   doc(id){ return {
-    async set(data){ const v = JSON.parse(JSON.stringify(data)); await idb.write(name, os => os.put(v, id)); cache[name].set(id, v); emit(name); },
-    async update(data){ const v = {...(cache[name].get(id)||{}), ...JSON.parse(JSON.stringify(data))}; await idb.write(name, os => os.put(v, id)); cache[name].set(id, v); emit(name); },
-    async delete(){ await idb.write(name, os => os.delete(id)); cache[name].delete(id); emit(name); }
+    async set(data){ const v = JSON.parse(JSON.stringify(data)); await idb.write(name, os => os.put(v, id)); cache[name].set(id, v); cloudMark(name, id); emit(name); },
+    async update(data){ const v = {...(cache[name].get(id)||{}), ...JSON.parse(JSON.stringify(data))}; await idb.write(name, os => os.put(v, id)); cache[name].set(id, v); cloudMark(name, id); emit(name); },
+    async delete(){ await idb.write(name, os => os.delete(id)); cache[name].delete(id); cloudMark(name, id); emit(name); }
   }; } }; } };
 const localAssets = {
-  async upload(blob){ const id = uid(); await idb.write("photos", os => os.put(blob, id)); blobUrls.set(id, URL.createObjectURL(blob)); return {id}; },
-  async delete(id){ await idb.write("photos", os => os.delete(id)); const u = blobUrls.get(id); if (u) URL.revokeObjectURL(u); blobUrls.delete(id); }
+  async upload(blob){ const id = uid(); await idb.write("photos", os => os.put(blob, id)); blobUrls.set(id, URL.createObjectURL(blob)); cloudMark("photo", id); return {id}; },
+  async delete(id){ await idb.write("photos", os => os.delete(id)); const u = blobUrls.get(id); if (u) URL.revokeObjectURL(u); blobUrls.delete(id); cloudMark("photo", id); }
 };
 
 /* ---- backup / restore ---- */
@@ -2425,6 +2427,7 @@ async function importBackup(file){
     await idb.write("shooters", os => (data.shooters||[]).forEach(([k,v]) => os.put(v,k)));
     await idb.write("sessions", os => (data.sessions||[]).forEach(([k,v]) => os.put(v,k)));
     for (const [k,u] of (data.photos||[])) { const b = await (await fetch(u)).blob(); await idb.write("photos", os => os.put(b,k)); }
+    try { localStorage.removeItem("rc-cloud-init"); } catch(_){}
     toast("Restored. Reloading…"); setTimeout(() => location.reload(), 800);
   } catch(e){ toast("Restore failed: " + (e.message || e)); }
 }
@@ -2569,16 +2572,15 @@ function showUpdateBar(){
   b.onclick = () => location.reload(); document.body.appendChild(b);
 }
 /* ---- what's new: shown once after an update ---- */
-const APP_VERSION = "2026-12-22";   // What's new text version: change only when there is something to announce
-const APP_BUILD = 24;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
+const APP_VERSION = "2026-12-24";   // What's new text version: change only when there is something to announce
+const APP_BUILD = 25;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
 const WHATS_NEW = {
-  shooter: ["<b>Results from the range:</b> when the range manager uploads the electronic target results, your score arrives in Range Card by itself, with every shot on the target. Open Range Card with internet on.",
-            "<b>Result PDF:</b> open the session and tap Result PDF to see your official result sheet.",
-            "Range results are already with your coach. Add your remarks and submit only if you want to."],
-  coach:   ["<b>Range results:</b> sign in once on the Squad page. Every result the range manager uploads goes to its shooter by itself, and arrives here with every shot and the result PDF.",
-            "<b>Unsure results:</b> when the app is not sure who fired (no name on the sheet, two shooters with the same name, a near spelling), the range manager chooses the shooter on the Range Manager page. You see them on the Range results card.",
-            "<b>Each relay</b> can be set to Match, Selection or Training for every shooter at once. Wrong shooter? Take it back and send it to the right one."]
+  shooter: ["<b>Coach feedback comes to you by itself:</b> when your coach writes feedback, it appears on your Today page and under the session the next time you open Range Card with internet. No more copying from WhatsApp.",
+            "Results from the range keep arriving by themselves, with every shot and the result PDF."],
+  coach:   ["<b>Backup:</b> your shooters, sessions, remarks, feedback, photos and approvals are saved online by themselves. Your iPad and iPhone stay the same (both need the Tally key in Sync settings). See the Backup card on the Squad page.",
+            "<b>Feedback straight to the shooter's app:</b> tap Save and continue, and it goes to their Range Card by itself. WhatsApp is only needed for shooters on an older app."]
 };
+
 /* ---- coach analysis (RC Coach): fatigue, points lost, zero by position, flyers, sighters, match vs training, 10s, squad table, training load ---- */
 const PCOL = {K:"--k", P:"--p", S:"--s"};
 const pressureKind = k => k === "Match" || k === "Selection trial";
@@ -3609,23 +3611,43 @@ async function openFeedbackSheet(sessionId, toSend){
     $("#fbSave").onclick = async () => {
       const c = $("#fbTxt").value.trim(); if (!c) { $("#fbMsg").textContent = "Write the feedback first."; return; }
       try { await state.db.collection("sessions").doc(s.id).update({coachRemarks: c, updatedAt: Date.now()}); } catch(e){ $("#fbMsg").textContent = "Couldn't save. Try again."; return; }
+      $("#fbSave").disabled = true; $("#fbMsg").textContent = "Sending to the shooter's Range Card…";
+      fbAppResult[s.id] = await sendFeedbackApp(s.id);
       openFeedbackSheet(s.id, true);
     };
     return;
   }
   const fb = await buildFeedback(s);
   const wa = fb.mobile ? "https://wa.me/91" + fb.mobile + "?text=" + encodeURIComponent(fb.text) : "";
-  sheet(head + `<div class="remark"><div class="label">Saved feedback</div>${esc(s.coachRemarks)}</div>
-    ${wa ? `<a class="btn primary" id="fbWa" href="${esc(wa)}" target="_blank" rel="noopener" style="justify-content:center;text-decoration:none">Send on WhatsApp to ${esc(fb.mobile)}</a>`
+  const ar = fbAppResult[s.id];
+  const appLine = ar?.ok ? `<div class="notice" style="border-color:var(--good)"><b>✓ Sent to ${esc(fb.sh.name || "the shooter")}'s Range Card.</b> It shows when they open the app with internet. WhatsApp is only needed if their app is older than build 25.</div>`
+    : ar ? `<div class="notice">Couldn't send it to their app (${esc(ar.msg)}). Send it on WhatsApp instead.</div>` : "";
+  sheet(head + `<div class="remark"><div class="label">Saved feedback</div>${esc(s.coachRemarks)}</div>${appLine}
+    ${wa ? `<a class="btn ${ar?.ok ? "" : "primary"}" id="fbWa" href="${esc(wa)}" target="_blank" rel="noopener" style="justify-content:center;text-decoration:none">${ar?.ok ? "Also send" : "Send"} on WhatsApp to ${esc(fb.mobile)}</a>`
          : `<div class="notice">No mobile number for this shooter. Add it in Edit shooter, or copy the message and send it yourself.</div>`}
     <div class="row"><button id="fbCopy">Copy message</button><button id="fbEdit">Edit feedback</button></div>
-    <p class="label" style="margin:0">The shooter taps the link (Android) or pastes the message (iPhone). The feedback then shows under this session in their Range Card.</p>`);
+    <p class="label" style="margin:0">${ar?.ok ? "On WhatsApp" : "With WhatsApp"}, the shooter taps the link (Android) or pastes the message (iPhone).</p>`);
   $("#fbX").onclick = closeSheet; $("#fbEdit").onclick = () => openFeedbackSheet(s.id, false);
   const mark = async () => { try { await state.db.collection("sessions").doc(s.id).update({fbSentAt: Date.now()}); } catch(e){} };
   if ($("#fbWa")) $("#fbWa").onclick = () => { mark(); setTimeout(closeSheet, 400); };
   $("#fbCopy").onclick = async () => { try { await navigator.clipboard.writeText(fb.text); toast("Message copied"); mark(); } catch(e){ toast("Couldn't copy. Use Send on WhatsApp."); } };
 }
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-fb]"); if (b) { e.preventDefault(); openFeedbackSheet(b.dataset.fb, !!(state.sessions.find(x => x.id === b.dataset.fb)||{}).coachRemarks); } });
+
+const fbAppResult = {};
+async function sendFeedbackApp(sid){   // straight into the shooter's private box; their app checks it with the approval code, as a pasted link
+  try {
+    const s = state.sessions.find(x => x.id === sid), sh = s && shooterById(s.shooterId);
+    if (!sh || !normId(sh.serviceNo)) return {ok: false, msg: "no Shooter ID"};
+    const code = sh.coachCode || (sh.mobile ? await codeFor(sh.serviceNo, sh.mobile) : ""); if (!code) return {ok: false, msg: "no mobile or approval code"};
+    if (!navigator.onLine) return {ok: false, msg: "no internet connection"};
+    const fb = await buildFeedback(s), t = findRcf(fb.text), p = t && decodeRcf(t); if (!p) return {ok: false, msg: "feedback could not be prepared"};
+    const tok = await fbToken();
+    await fsPatch(`inbox/${await inboxKey(sh.serviceNo, code)}/feedback/${String(p.sid).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60)}-${p.at}`, {t, at: p.at}, tok);
+    await state.db.collection("sessions").doc(s.id).update({fbSentAt: Date.now(), fbAppAt: Date.now()});
+    return {ok: true};
+  } catch(e){ return {ok: false, msg: netErr(e)}; }
+}
 
 /* shooter side */
 async function importFeedback(tok){
@@ -3634,10 +3656,12 @@ async function importFeedback(tok){
   if (!p || !p.sid || typeof p.c !== "string") return {ok:false, msg:"This feedback link is damaged."};
   const good = p.h && p.h === await fbHash(m.coachCode, p.sid, p.at, p.c);
   if (!good || (p.i && normId(p.i) !== normId(m.serviceNo))) return {ok:false, msg:"This feedback is for another shooter, so it wasn't added."};
-  const list = lsFb(); const dup = list.some(x => x.sid === p.sid && x.at === p.at);
+  let list = lsFb(); const prev = list.find(x => x.sid === p.sid);
   const s = state.sessions.find(x => x.id === p.sid && x.shooterId === m.id);
-  if (s) await state.db.collection("sessions").doc(s.id).update({coachRemarks: p.c, coachFbAt: p.at});
-  if (!dup) { list.unshift({sid:p.sid, at:p.at, d:p.d, e:p.e, t:p.t, c:p.c, matched: !!s, seen:false}); lsFbSet(list); }
+  if (prev && (prev.at || 0) >= (p.at || 0)) return {ok:true, matched: !!s, p, old: true};   // the same or an older note: keep the newer one
+  if (s && (s.coachFbAt || 0) <= (p.at || 0)) await state.db.collection("sessions").doc(s.id).update({coachRemarks: p.c, coachFbAt: p.at});
+  list = list.filter(x => x.sid !== p.sid);   // one note per session: the corrected one replaces the old
+  list.unshift({sid:p.sid, at:p.at, d:p.d, e:p.e, t:p.t, c:p.c, matched: !!s, seen:false}); lsFbSet(list);
   return {ok:true, matched: !!s, p};
 }
 function fbCard(){
@@ -3645,7 +3669,7 @@ function fbCard(){
   const items = list.slice(0, 3).map(x => `<div class="remark"><div class="label">${esc(fmtDate(x.d))} · ${esc(x.e || "")} · ${esc(x.t || "")}${x.seen ? "" : ` <b style="color:var(--accent,#e4572e)">NEW</b>`}</div>${esc(x.c)}</div>`).join("");
   return `<div class="card" style="gap:10px" id="fbCard">
     <div class="row"><h2>Coach feedback</h2><span class="spacer"></span>${fresh ? `<span class="chip">${fresh} new</span>` : ""}</div>
-    ${items || `<p class="muted" style="margin:0">Feedback from your coach shows here. Your coach sends it on WhatsApp.</p>`}
+    ${items || `<p class="muted" style="margin:0">Feedback from your coach arrives here by itself when you open Range Card with internet.</p>`}
     <div class="row"><button id="fbPaste">Paste coach feedback</button>${list.some(x => !x.seen) ? `<button id="fbSeen">Mark as read</button>` : ""}</div>
   </div>`;
 }
@@ -3662,7 +3686,7 @@ function wireFbCard(){
 }
 function showFbResult(r){
   if (!r.ok) { toast(r.msg, 5000); return; }
-  toast(r.matched ? "Coach feedback added to your " + fmtDate(r.p.d) + " session" : "Coach feedback added", 4000);
+  toast(r.old ? "You already have this feedback (or a newer one) from your coach" : r.matched ? "Coach feedback added to your " + fmtDate(r.p.d) + " session" : "Coach feedback added", 4000);
   if (MODE === "shooter") { uiTab = "today"; route(); window.scrollTo(0,0); }
 }
 function openPasteFeedback(){
@@ -3774,7 +3798,15 @@ async function fetchRangeShooter(show){
       await state.db.collection("sessions").doc(id).set(doc); old ? upd++ : added++; }
     for (const s of state.sessions) if (s.shooterId === m.id && s.source?.kind === "range" && s.source.box === box && !live.has(s.source.rid) && !s.shooterRemarks && !s.review && (s.updatedAt || 0) <= (s.sentAt || 0)) await state.db.collection("sessions").doc(s.id).delete();
     lsSet("rc-rng-at", String(Date.now()));
-    if (added || upd) toast(added ? `${added} new result${added === 1 ? "" : "s"} from the range` : "Range result updated", 3500);
+    let nf = 0;
+    try {
+      const fdocs = (await fsList(`inbox/${box}/feedback`)).sort((a, b) => (Number(a.fields?.at?.integerValue) || 0) - (Number(b.fields?.at?.integerValue) || 0));
+      for (const d of fdocs) { const t = fsStr(d, "t"); let p = null; try { p = decodeRcf(t); } catch(e){}
+        if (!p || lsFb().some(x => x.sid === p.sid && (x.at || 0) >= (p.at || 0))) continue;
+        const r = await importFeedback(t); if (r.ok && !r.old) nf++; }
+    } catch(e){}
+    if (nf) { toast(`New feedback from your coach${nf > 1 ? ` (${nf})` : ""}: see Today`, 4500); if (uiTab === "today" && !$("#sheetRoot").innerHTML) route(); }
+    else if (added || upd) toast(added ? `${added} new result${added === 1 ? "" : "s"} from the range` : "Range result updated", 3500);
     else if (show) toast("No new results from the range");
   } catch(e){ if (show) toast("Couldn't check range results: " + netErr(e), 3500); }
   finally { rngBusy = false; }
@@ -4109,6 +4141,145 @@ async function syncApproved(){
   if (added) toast(`${added} approved shooter${added === 1 ? "" : "s"} added to the squad`, 3500);
   return added;
 }
+/* ---- RC Coach: cloud backup and two-device sync (Firebase, coach login only) ----
+   Every change to a shooter, a session or a photo is noted here and sent up a few seconds later; changes from the
+   coach's other device come down. Per record, the newest change wins (records carry updatedAt). The Tally key is never sent. */
+const CL_OUT = "rc-cloud-out", CL_AT = "rc-cloud-at", CL_INIT = "rc-cloud-init", CL_INFO = "rc-cloud-info";
+let cloudApplying = false, cloudRun = null, cloudAgain = false, cloudTimer = null;
+const clOut = () => { try { return JSON.parse(lsGet(CL_OUT) || "{}"); } catch(e){ return {}; } };
+const clOutSet = o => lsSet(CL_OUT, JSON.stringify(o));
+const clKey = (col, id) => (col + "~" + id).replace(/\//g, "_");
+function cloudMark(col, id){
+  if (MODE !== "coach" || cloudApplying) return;
+  const o = clOut(); o[col + "~" + id] = Date.now(); clOutSet(o);
+  clearTimeout(cloudTimer); cloudTimer = setTimeout(() => cloudSync(false), 4000);
+}
+const FS_DOCS = "projects/" + FB.pid + "/databases/(default)/documents";
+const clWrite = (path, fields) => ({update: {name: FS_DOCS + "/" + path, fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, fsVal(v)]))}, updateTransforms: [{fieldPath: "u", setToServerValue: "REQUEST_TIME"}]});
+async function fsCommit(writes, tok){
+  const r = await fetch(FS_URL + ":commit", {method: "POST", headers: {"Content-Type": "application/json", ...fsHead(tok)}, body: JSON.stringify({writes})});
+  if (!r.ok) throw new Error("server said " + r.status);
+}
+async function cloudPhotoB64(blob){
+  let b = blob;
+  if (/^image\//.test(blob.type || "image/jpeg")) { try { b = await shrink(blob, 1280); } catch(e){} }
+  const s = await blobToDataUrl(b);
+  return s.length < 950000 ? s : null;   // larger files stay on this device only
+}
+function approvedState(){ let list = [], del = {}; try { list = JSON.parse(lsGet("rc-approved") || "[]"); } catch(e){} try { del = JSON.parse(lsGet("rc-approved-del") || "{}"); } catch(e){} return {list, del}; }
+const apCanon = x => JSON.stringify({list: [...(x.list || [])].sort((p, q) => normId(p.id).localeCompare(normId(q.id))), del: Object.fromEntries(Object.entries(x.del || {}).sort())});
+function mergeApproved(a, b){   // per Shooter ID the newest approval or removal wins
+  const del = {...a.del}; for (const [k, t] of Object.entries(b.del || {})) del[k] = Math.max(del[k] || 0, t);
+  const by = {}; for (const r of [...(a.list || []), ...(b.list || [])]) { const k = normId(r.id); if (!k) continue; if (!by[k] || (r.t || 0) > (by[k].t || 0)) by[k] = r; }
+  const list = Object.values(by).filter(r => !(del[normId(r.id)] > (r.t || 0)));
+  return {list, del};
+}
+async function cloudPush(tok){
+  // the approved list (Approvals page) travels as one record
+  const apAt = Number(lsGet("rc-approved-at")) || 0, apSent = Number(lsGet("rc-approved-sent")) || 0;
+  if (apAt > apSent) { await fsCommit([clWrite("cdb/" + clKey("set", "approved"), {c: "set", i: "approved", j: JSON.stringify(approvedState()), d: 0, up: apAt})], tok); lsSet("rc-approved-sent", String(apAt)); }
+  const o = clOut(), keys = Object.keys(o); if (!keys.length) return 0;
+  const data = keys.filter(k => !k.startsWith("photo~")), photos = keys.filter(k => k.startsWith("photo~"));
+  let n = 0, big = 0;
+  const done = part => { const now = clOut(); for (const k of part) if (now[k] === o[k]) delete now[k]; clOutSet(now); n += part.length; };
+  const rows = [];
+  for (const k of data) { const c = k.split("~")[0], id = k.slice(c.length + 1), v = cache[c]?.get(id);
+    const w = clWrite("cdb/" + clKey(c, id), v ? {c, i: id, j: JSON.stringify(v), d: 0, up: v.updatedAt || 0} : {c, i: id, j: "", d: 1, up: Date.now()});
+    const size = JSON.stringify(w).length;
+    if (size > 900000) { big++; done([k]); continue; }   // too big for one online record: stays on this device only
+    rows.push({k, w, size}); }
+  for (let i = 0; i < rows.length;) {   // up to 300 records or about 4 MB per request (Firebase allows 500 and 10 MB)
+    const part = []; let sz = 0;
+    while (i < rows.length && part.length < 300 && (!part.length || sz + rows[i].size < 4e6)) { sz += rows[i].size; part.push(rows[i++]); }
+    await fsCommit(part.map(r => r.w), tok); done(part.map(r => r.k));
+  }
+  if (big) lsSet("rc-cloud-big", String((Number(lsGet("rc-cloud-big")) || 0) + big));
+  for (const k of photos) {
+    const id = k.slice(6), blob = await idb.get("photos", id);
+    if (blob) { const b64 = await cloudPhotoB64(blob);
+      if (b64) await fsCommit([clWrite("cimg/" + clKey("photo", id), {b: b64, d: 0}), clWrite("cdb/" + clKey("photo", id), {c: "photo", i: id, j: "", d: 0, up: Date.now()})], tok); }
+    else await fsCommit([{delete: FS_DOCS + "/cimg/" + clKey("photo", id)}, clWrite("cdb/" + clKey("photo", id), {c: "photo", i: id, j: "", d: 1, up: Date.now()})], tok);
+    const now = clOut(); if (now[k] === o[k]) delete now[k]; clOutSet(now); n++;
+  }
+  return n;
+}
+async function cloudGetPhoto(id, tok){
+  const d = await fsGet("cimg/" + clKey("photo", id), tok), b = fsStr(d, "b"); if (!b) return false;
+  const blob = await (await fetch(b)).blob();
+  await idb.write("photos", os => os.put(blob, id)); blobUrls.set(id, URL.createObjectURL(blob)); return true;
+}
+async function cloudPull(tok, all){
+  const since = all ? "" : (lsGet(CL_AT) || "");
+  const where = since ? {fieldFilter: {field: {fieldPath: "u"}, op: "GREATER_THAN", value: {timestampValue: new Date(Date.parse(since) - 5000).toISOString()}}} : undefined;
+  const docs = await fsQuery("cdb", where, tok), o = clOut(), changed = new Set(), seen = new Set(), photos = [];
+  let max = since ? Date.parse(since) : 0;
+  for (const d of docs) {
+    const u = Date.parse(String(d.fields?.u?.timestampValue || "").replace(/(\.\d{3})\d+/, "$1")) || 0; if (u > max) max = u;
+    const c = fsStr(d, "c"), id = fsStr(d, "i"), del = d.fields?.d?.integerValue === "1"; seen.add(c + "~" + id);
+    if (c === "set" && id === "approved") {
+      let r = {list: [], del: {}}; try { r = JSON.parse(fsStr(d, "j")); } catch(e){}
+      const mine = approvedState(), m = mergeApproved(mine, r);
+      if (apCanon(m) !== apCanon(mine)) { lsSet("rc-approved", JSON.stringify(m.list)); lsSet("rc-approved-del", JSON.stringify(m.del)); changed.add("approved"); }
+      if (apCanon(m) !== apCanon(r)) lsSet("rc-approved-at", String(Date.now()));   // the other device lacks some of ours
+      continue;
+    }
+    if (c === "photo") { if (o["photo~" + id]) continue;   // changed here: ours goes up next
+      if (!del && !blobUrls.has(id)) photos.push(id);
+      else if (del && blobUrls.has(id)) { await idb.write("photos", os => os.delete(id)); URL.revokeObjectURL(blobUrls.get(id)); blobUrls.delete(id); }
+      continue; }   // a photo deleted here waits to go up
+    if (!cache[c] || o[c + "~" + id]) continue;   // changed here since: ours goes up next
+    const local = cache[c].get(id);
+    if (del) { if (local) { await idb.write(c, os => os.delete(id)); cache[c].delete(id); changed.add(c); } continue; }
+    const j = fsStr(d, "j"); if (!j || (local && JSON.stringify(local) === j)) continue;
+    let v; try { v = JSON.parse(j); } catch(e){ continue; }
+    if (local && (local.updatedAt || 0) > (v.updatedAt || 0)) { cloudMark(c, id); continue; }   // ours is newer
+    await idb.write(c, os => os.put(v, id)); cache[c].set(id, v); changed.add(c);
+  }
+  for (const c of ["shooters", "sessions"]) if (changed.has(c)) { cloudApplying = true; try { emit(c); } finally { cloudApplying = false; } }
+  if (max) lsSet(CL_AT, new Date(max).toISOString());
+  let got = 0;
+  for (const id of photos.slice(0, 40)) { try { if (await cloudGetPhoto(id, tok)) got++; } catch(e){} }
+  if (photos.length > 40) lsSet(CL_AT, since || "");   // more photos to fetch: look again next time
+  if (changed.has("approved")) try { await syncApproved(); } catch(e){}
+  return {seen, changed: changed.size, photos: got};
+}
+function cloudSync(show){
+  if (MODE !== "coach") return Promise.resolve();
+  if (cloudRun) { cloudAgain = true; return cloudRun; }
+  cloudRun = (async () => { do { cloudAgain = false; await cloudSyncOnce(show); show = false; } while (cloudAgain); cloudRun = null; })();
+  return cloudRun;
+}
+async function cloudSyncOnce(show){
+  if (!navigator.onLine) { if (show) toast("No internet connection"); return; }
+  let tok; try { tok = await fbToken(); } catch(e){ if (show) toast("Cloud backup needs your Tally key in Sync settings"); return; }
+  try {
+    if (!lsGet(CL_INIT)) {   // first time on this device: bring both sides together, newest record wins
+      const r = await cloudPull(tok, true);
+      const o = clOut();
+      for (const c of ["shooters", "sessions"]) for (const id of cache[c].keys()) if (!r.seen.has(c + "~" + id)) o[c + "~" + id] = Date.now();
+      for (const id of blobUrls.keys()) if (!r.seen.has("photo~" + id)) o["photo~" + id] = Date.now();
+      clOutSet(o); if (approvedState().list.length) lsSet("rc-approved-at", String(Math.max(Number(lsGet("rc-approved-at")) || 0, 1)));
+      lsSet(CL_INIT, "1");
+    } else await cloudPull(tok, false);
+    const n = await cloudPush(tok);
+    lsSet(CL_INFO, JSON.stringify({at: Date.now(), n: cache.shooters.size + cache.sessions.size, p: blobUrls.size}));
+    if (show) toast(n ? `Backed up (${n} change${n === 1 ? "" : "s"})` : "Backed up · everything is up to date");
+  } catch(e){ if (show) toast("Couldn't back up: " + netErr(e), 3500); }
+  const el = $("#clInfo"); if (el) el.textContent = cloudLine();
+}
+function cloudLine(){
+  let i = null; try { i = JSON.parse(lsGet(CL_INFO) || "null"); } catch(e){}
+  const wait = Object.keys(clOut()).length;
+  if (!i) return "Not backed up yet";
+  const big = Number(lsGet("rc-cloud-big")) || 0;
+  return `Backed up ${new Date(i.at).toLocaleString(undefined, {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"})}${wait ? ` · ${wait} change${wait === 1 ? "" : "s"} waiting` : " · up to date"}${big ? ` · ${big} too large to back up` : ""}`;
+}
+function cloudCard(){
+  if (MODE !== "coach") return "";
+  return `<div class="card" style="gap:8px"><div class="row"><h2>Backup</h2><span class="spacer"></span><span class="label" id="clInfo">${esc(cloudLine())}</span></div>
+    <p class="muted" style="margin:0;font-size:14px">Your shooters, sessions, remarks, feedback, photos and approvals are saved online by themselves, and your iPad and iPhone stay the same. Both need the same Tally key in Sync settings.</p>
+    <div class="row"><button type="button" id="clNow">Back up now</button></div></div>`;
+}
 function rngInfo(){ const at = Number(lsGet("rc-rng-at")) || 0; return at ? "Checked " + new Date(at).toLocaleString(undefined, {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"}) : "Not checked yet"; }
 function rangeCard(){
   const a = fbA(); let ss = null; try { ss = JSON.parse(lsGet("rc-squad-sent") || "null"); } catch(e){}
@@ -4187,12 +4358,13 @@ route();
   if (!lsGet("rc-seen-ver") && !(MODE === "coach" ? (state.sessions.length || state.shooters.length) : me())) lsSet("rc-seen-ver", APP_VERSION);   // new install
   state.ready = true; route(); checkFbHash();
   if (MODE === "coach") { window.addEventListener("online", () => syncFromTally(false)); setTimeout(() => syncFromTally(false), 1500); setTimeout(() => autoReadAll(), 4000); }
-  if (MODE === "coach") { syncApproved(); document.addEventListener("visibilitychange", () => { if (!document.hidden) syncApproved(); }); }
+  if (MODE === "coach") { syncApproved(); document.addEventListener("visibilitychange", () => { if (!document.hidden) { syncApproved(); cloudSync(false); } });
+    setTimeout(() => cloudSync(false), 3500); window.addEventListener("online", () => cloudSync(false)); }
   const rngGo = () => MODE === "coach" ? fetchRangeCoach(false) : fetchRangeShooter(false);
   setTimeout(rngGo, MODE === "coach" ? 2500 : 1500); window.addEventListener("online", rngGo);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - rngLast > 120000) rngGo(); });
 })();
-if (MODE === "coach") { $("#modeBanner").textContent = "COACH VERSION · works offline · records stay on this phone"; $("#modeBanner").hidden = false; $("#apprLink").hidden = false; }
+if (MODE === "coach") { $("#modeBanner").textContent = "COACH VERSION · works offline · backed up online"; $("#modeBanner").hidden = false; $("#apprLink").hidden = false; }
 </script>
 
 </body></html>
