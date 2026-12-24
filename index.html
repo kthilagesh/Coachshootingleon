@@ -3878,6 +3878,7 @@ async function fetchRangeCoach(show){
     const tok = await fbToken();
     let sq = null; try { sq = await sendSquad(false); } catch(e){}
     try { await loadReview(tok); } catch(e){ console.warn("review", e); }
+    try { await dedupeRange(); } catch(e){ console.warn("dedupe", e); }
     try { await autoRecheck(); } catch(e){}
     const r = await fetch(FS_URL + ":runQuery", {method: "POST", headers: {"Content-Type": "application/json", ...fsHead(tok)}, body: JSON.stringify({structuredQuery: {from: [{collectionId: "results", allDescendants: true}]}})});
     if (!r.ok) throw new Error("server said " + r.status);
@@ -3999,6 +4000,30 @@ function rvSure(j, shs){   // the one squad shooter this result certainly belong
   if (exact.length !== 1) return null;   // not in the list, or two shooters with this name
   return exact[0];
 }
+/* the same result uploaded twice (a sheet printed again: same date, relay, lane, score and every shot value; only the print time differs):
+   keep the first delivered copy, take the repeat back from the shooter, clear repeats waiting with the range manager */
+const rvSig = j => [rngDate(j.d), j.relay, j.lane, j.total, j.xs, (j.ser || []).map(z => (z.sg ? "s" : "m") + z.p + ":" + (z.sh || []).map(q => q[1]).join(",")).join("|")].join("#");
+async function dedupeRange(){
+  const live = rngReview.filter(x => x.st !== "gone"), groups = {};
+  for (const x of live) (groups[rvSig(x.j)] ||= []).push(x);
+  const rank = x => (x.st === "sent" || x.st === "assigned") ? 0 : 1;
+  let n = 0; const tok = await fbToken();
+  for (const g of Object.values(groups)) {
+    if (g.length < 2) continue;
+    g.sort((a, b) => rank(a) - rank(b) || a.rid.localeCompare(b.rid));
+    const keep = g[0];
+    for (const x of g.slice(1)) {
+      if (x.key && (x.st === "sent" || x.st === "assigned")) { await fsDel(`inbox/${x.key}/results/${x.rid}`, tok); await fsDel(`inbox/${x.key}/pdfs/${x.rid}`, tok); }
+      await fsPatch("review/" + x.rid, {j: JSON.stringify(x.j), st: "gone", to: "", key: "", why: `Same result uploaded twice (kept ${keep.rel} · Lane ${keep.j.lane}).`, cand: "[]", rel: x.rel, at: Date.now()}, tok);
+      await fsDel("reviewpdf/" + x.rid, tok);
+      const s = state.sessions.find(y => y.id === rngId(x.rid));
+      if (s && !s.coachRemarks && !s.feedback) await state.db.collection("sessions").doc(s.id).delete();
+      x.st = "gone"; n++;
+    }
+  }
+  if (n) { try { await loadReview(tok); } catch(e){} toast(`${n} repeated result${n === 1 ? "" : "s"} removed (the same sheet was uploaded twice)`, 4500); }
+  return n;
+}
 let rvAutoBusy = false;
 async function autoRecheck(){
   if (rvAutoBusy || !rngReview.length) return 0;
@@ -4037,8 +4062,8 @@ function reviewHtml(){
     <div style="display:flex;flex-direction:column;gap:12px;padding-top:10px">${Object.entries(rels).sort((a, b) => b[0].localeCompare(a[0])).map(([rel, xs]) => { const k = xs[0].j.k || "Match";
       return `<div class="rvrel"><div class="row" style="gap:8px"><b style="flex:1">${esc(rel)}</b><select data-rvkind="${esc(rel)}" aria-label="Type of session">${RV_KIND.map(([v, t]) => `<option value="${v}" ${v === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
         ${xs.sort((a, b) => (+a.j.lane) - (+b.j.lane)).map(x => `<div class="rvlane"><span>Lane ${esc(x.j.lane)} · ${esc(x.j.sn || "no name")} · <b class="num">${esc(x.j.total)}</b></span>
-          <span class="${x.st === "check" ? "amber" : x.st === "gone" ? "muted" : "okt"}">${x.st === "sent" ? "✓ " + esc(x.j.n) : x.st === "assigned" ? "✓ " + esc(x.j.n) + (x.by === "range" ? " (chosen at the range)" : " (by you)") : x.st === "check" ? "With the range manager" : rvMain(x.j).some(z => (z.sh || []).length) ? "Not our shooter" : "Empty lane"}</span>
-          ${x.st === "sent" || x.st === "assigned" ? `<button class="linkbtn" type="button" data-rvback="${esc(x.rid)}">Wrong shooter?</button>` : x.st === "gone" && rvMain(x.j).some(z => (z.sh || []).length) ? `<button class="linkbtn" type="button" data-rvput="${esc(x.rid)}">Put back</button>` : ""}</div>`).join("")}</div>`; }).join("")}</div></details>` : "";
+          <span class="${x.st === "check" ? "amber" : x.st === "gone" ? "muted" : "okt"}">${x.st === "sent" ? "✓ " + esc(x.j.n) : x.st === "assigned" ? "✓ " + esc(x.j.n) + (x.by === "range" ? " (chosen at the range)" : " (by you)") : x.st === "check" ? "With the range manager" : /^Same result uploaded twice/.test(x.why) ? "Repeat (sheet uploaded twice)" : rvMain(x.j).some(z => (z.sh || []).length) ? "Not our shooter" : "Empty lane"}</span>
+          ${x.st === "sent" || x.st === "assigned" ? `<button class="linkbtn" type="button" data-rvback="${esc(x.rid)}">Wrong shooter?</button>` : x.st === "gone" && rvMain(x.j).some(z => (z.sh || []).length) && !/^Same result uploaded twice/.test(x.why) ? `<button class="linkbtn" type="button" data-rvput="${esc(x.rid)}">Put back</button>` : ""}</div>`).join("")}</div>`; }).join("")}</div></details>` : "";
   return chk + cantH + relH;
 }
 function wireReview(){

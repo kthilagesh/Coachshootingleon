@@ -560,8 +560,14 @@ async function loadWaitingOnce(){
   let list;
   try { list = (await rvQuery("st", "check")).sort((a, b) => a.rid.localeCompare(b.rid)); }
   catch(e){ $("#waitCard").hidden = false; $("#waitCard").innerHTML = `<h2>Choose the shooter</h2><p class="muted" style="margin:0">Couldn't load the list (${esc(netErr(e))}). It tries again when you come back to this page.</p>`; return; }
+  try { await loadRecent(); } catch(e){ recentRv = null; }
+  const rank = x => (x.st === "sent" || x.st === "assigned") ? 0 : x.st === "check" ? 1 : 2;
   for (const w of list.slice()) {
     try {
+      const sig = sigOf(w.j), keep = (recentRv || []).filter(x => x.st !== "gone" && sigOf(x.j) === sig).sort((a, b) => rank(a) - rank(b) || a.rid.localeCompare(b.rid))[0];
+      if (keep && keep.rid !== w.rid) {   // the same result printed twice: keep one
+        await fsPatch("review/" + w.rid, {j: JSON.stringify(w.j), st: "gone", to: "", key: "", why: `Same result uploaded twice (kept ${keep.rel} · Lane ${keep.j.lane}).`, cand: "[]", rel: w.rel, by: "range", at: Date.now()});
+        await fs("DELETE", "reviewpdf/" + w.rid); list = list.filter(x => x !== w); continue; }
       if (!wMain(w.j).some(z => (z.sh || []).length)) {   // empty lane: nobody fired
         await fsPatch("review/" + w.rid, {j: JSON.stringify(w.j), st: "gone", to: "", key: "", why: "Empty lane.", cand: "[]", rel: w.rel, by: "range", at: Date.now()});
         await fs("DELETE", "reviewpdf/" + w.rid); list = list.filter(x => x !== w); continue; }
@@ -647,35 +653,47 @@ async function splitB64(l){
   const u = await out.save(); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
   return btoa(s);
 }
+const sigOf = j => [rngDate(j.d), j.relay, j.lane, j.total, j.xs, (j.ser || []).map(z => (z.sg ? "s" : "m") + z.p + ":" + (z.sh || []).map(q => q[1]).join(",")).join("|")].join("#");
+let recentRv = null;   // results uploaded in the last 60 days, to recognise a sheet printed again
+async function loadRecent(){
+  const r = await fetch(FS_URL + ":runQuery", {method: "POST", headers: {"Content-Type": "application/json", Authorization: "Bearer " + await token()},
+    body: JSON.stringify({structuredQuery: {from: [{collectionId: "review"}], where: {fieldFilter: {field: {fieldPath: "at"}, op: "GREATER_THAN_OR_EQUAL", value: {integerValue: String(Date.now() - 60 * 864e5)}}}}})});
+  if (!r.ok) throw new Error("server said " + r.status);
+  recentRv = (await r.json()).filter(x => x.document).map(x => parseRv(x.document));
+}
 async function sendLane(l){
   const rid = ridOf(l.r), old = await fs("GET", "review/" + rid);
   if (old) { l.state = "earlier"; l.earlier = {st: fsStr(old, "st"), n: (() => { try { return JSON.parse(fsStr(old, "j")).n; } catch(e){ return ""; } })()}; return; }   // uploaded before: nothing changes
   const at = Date.now(), sq = l.to ? shooterOf(l.to) : null, j = resultOf(l, sq, at);
+  if (!recentRv) await loadRecent();
+  const twin = recentRv.find(x => x.rid !== rid && x.st !== "gone" && sigOf(x.j) === sigOf(j));
+  if (twin) { l.state = "earlier"; l.earlier = {st: twin.st, n: twin.j.n || ""}; return; }   // same result printed again: nothing new
   let b64 = null; try { b64 = await splitB64(l); if (b64.length > 900000) b64 = null; } catch(e){ console.warn("pdf", e); }
   if (sq) {
     if (b64) { await fsPatch(`inbox/${sq.key}/pdfs/${rid}`, {b: b64, at}); j.pdf = 1; }
     await fsPatch(`inbox/${sq.key}/results/${rid}`, {j: JSON.stringify(j), i: sq.id, at});
     await fsPatch("review/" + rid, {j: JSON.stringify(j), st: "sent", to: sq.id, key: sq.key, why: "", cand: "[]", rel: relOf(l.r), at});
-    l.state = "sent";
+    recentRv.push({rid, j, st: "sent", to: sq.id, key: sq.key, why: "", cand: [], rel: relOf(l.r)}); l.state = "sent";
   } else {
     if (b64) { await fsPatch("reviewpdf/" + rid, {b: b64, at}); j.pdf = 1; }
     await fsPatch("review/" + rid, {j: JSON.stringify(j), st: "check", to: "", key: "", why: l.why, cand: JSON.stringify(l.cand), rel: relOf(l.r), at});
-    l.state = "coach";
+    recentRv.push({rid, j, st: "check", to: "", key: "", why: l.why, cand: l.cand, rel: relOf(l.r)}); l.state = "coach";
   }
 }
 let lanes = [], busy = false;
 async function sendAll(){
-  if (busy) return; busy = true; $("#retryRow").hidden = true;
+  if (busy) return; busy = true; $("#retryRow").hidden = true; recentRv = null;
   const todo = lanes.filter(l => !["sent", "coach", "earlier"].includes(l.state));
   let i = 0;
   for (const l of todo) { i++; $("#readMsg").textContent = `Sending ${i} of ${todo.length}…`;
     try { l.state = "sending"; await sendLane(l); l.err = null; } catch(e){ l.state = "failed"; l.err = netErr(e); } }
   busy = false; draw();
   const n = st => lanes.filter(l => l.state === st).length, failed = n("failed");
+  if (!failed) { $("#readMsg").textContent = "Checking the list…"; await loadWaiting(); }   // the message appears once, complete
   $("#readMsg").innerHTML = failed ? `<b style="color:var(--crit)">${failed} result${failed === 1 ? "" : "s"} not sent yet (${esc(lanes.find(l => l.state === "failed").err)}).</b> They will be sent when the internet is back, or tap Try again.`
     : `<b style="color:var(--good)">✓ Done.</b> ${n("sent")} sent to shooters${n("coach") ? `, ${n("coach")} for you to check` : ""}${n("earlier") ? `, ${n("earlier")} uploaded earlier` : ""}.`;
   $("#retryRow").hidden = !failed;
-  await loadWaiting();
+  if (failed) await loadWaiting();
   if (waiting.length && !failed) $("#readMsg").insertAdjacentHTML("beforeend", `<br><b style="color:var(--warn)">${waiting.length} need${waiting.length === 1 ? "s" : ""} you to choose the shooter: see the list above.</b>`);
 }
 $("#retryBtn").onclick = sendAll;
@@ -713,7 +731,7 @@ function laneLine(l){
   const sq = l.to && shooterOf(l.to);
   if (l.state === "sent") return `<span class="how ok">✓ Sent to ${esc(sq.name)}</span>`;
   if (l.state === "coach") return `<span class="how">→ Choose the shooter in the list above: ${esc(l.why)}</span>`;
-  if (l.state === "earlier") return `<span class="how ok">Uploaded earlier${l.earlier.n ? ` · ${esc(l.earlier.n)}` : l.earlier.st === "check" ? " · in the Choose the shooter list" : ""}</span>`;
+  if (l.state === "earlier") return `<span class="how ok">Uploaded earlier (same result)${l.earlier.n ? ` · ${esc(l.earlier.n)}` : l.earlier.st === "check" ? " · in the Choose the shooter list" : ""}</span>`;
   if (l.state === "failed") return `<span class="how" style="color:var(--crit)">Not sent yet: ${esc(l.err)}</span>`;
   return `<span class="how">Sending…</span>`;
 }
