@@ -363,7 +363,7 @@ label.btn{cursor:pointer}
   </div>
 </header>
 
-<div style="background:#f59e0b;color:#1f1300;text-align:center;font:700 13px/1.3 var(--body);padding:6px max(16px,env(safe-area-inset-right,0px)) 6px max(16px,env(safe-area-inset-left,0px));letter-spacing:.04em" id="modeBanner">TEST VERSION · sessions you submit do reach the coach</div>
+<div style="background:#f59e0b;color:#1f1300;text-align:center;font:700 13px/1.3 var(--body);padding:6px max(16px,env(safe-area-inset-right,0px)) 6px max(16px,env(safe-area-inset-left,0px));letter-spacing:.04em" id="modeBanner" hidden></div>
 <main class="wrap" id="view">
   <div class="notice">Loading records…</div>
 </main>
@@ -2570,7 +2570,7 @@ function showUpdateBar(){
 }
 /* ---- what's new: shown once after an update ---- */
 const APP_VERSION = "2026-12-22";   // What's new text version: change only when there is something to announce
-const APP_BUILD = 23;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
+const APP_BUILD = 24;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
 const WHATS_NEW = {
   shooter: ["<b>Results from the range:</b> when the range manager uploads the electronic target results, your score arrives in Range Card by itself, with every shot on the target. Open Range Card with internet on.",
             "<b>Result PDF:</b> open the session and tap Result PDF to see your official result sheet.",
@@ -4135,7 +4135,7 @@ function installCard(where){   // where: join | today | me
       <li>In <b>Chrome</b>, tap <b>⋮</b> at the top right.</li>
       <li>Tap <b>Install app</b> (on some phones <b>Install and create shortcut</b> or <b>Add to Home screen</b>), then <b>Install</b>.</li>
       <li>Open <b>Range Card</b> from its new icon.</li></ol>
-      <p class="muted" style="margin:0;font-size:13px"><b>Opened from WhatsApp?</b> Tap ⋮ › <b>Open in Chrome</b> first.<br><b>Says it can't install?</b> (Vivo, Oppo, Realme, Xiaomi) Phone Settings › Apps › Chrome › Permissions › allow <b>Home screen shortcuts</b>, then try again.<br><b>Already installed?</b> Open Range Card from its icon.</p>
+      <p class="muted" style="margin:0;font-size:13px"><b>Opened from WhatsApp?</b> Tap ⋮ › <b>Open in Chrome</b> first.<br><b>Says it can't install?</b> (Vivo, Oppo, Realme, Xiaomi) Phone Settings › Apps › Chrome › Permissions › allow <b>Home screen shortcuts</b>, then try again.<br><b>Says "This app cannot be installed"?</b> Tap <b>Create shortcut</b> instead. It works the same, with the same records, and opens in Chrome.<br><b>Already installed?</b> Open Range Card from its icon.</p>
       ${later ? `<div class="row">${later}</div>` : ""}`;
   return `<div class="card instcard" id="instCard" data-where="${where}" style="gap:10px">${head}${body}</div>`;
 }
@@ -4167,7 +4167,7 @@ route();
   setTimeout(rngGo, MODE === "coach" ? 2500 : 1500); window.addEventListener("online", rngGo);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - rngLast > 120000) rngGo(); });
 })();
-if (MODE === "coach") { $("#modeBanner").textContent = "COACH VERSION · works offline · records stay on this phone"; $("#apprLink").hidden = false; }
+if (MODE === "coach") { $("#modeBanner").textContent = "COACH VERSION · works offline · records stay on this phone"; $("#modeBanner").hidden = false; $("#apprLink").hidden = false; }
 </script>
 
 </body></html>
