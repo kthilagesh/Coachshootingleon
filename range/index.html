@@ -15,6 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
+<script>window.__bip = null; addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.__bip = e; });</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Range Manager">
@@ -372,6 +373,7 @@ label.btn{cursor:pointer}
   </div>
 </header>
 <main class="wrap" id="view" style="display:flex;flex-direction:column;gap:16px;padding-top:16px;padding-bottom:60px">
+  <section class="card" style="gap:10px;border:2px solid var(--accent,#e4572e)" id="instCard" hidden></section>
   <section class="card" style="gap:10px" id="signCard" hidden>
     <h2>Sign in</h2>
     <p class="muted" style="margin:0;font-size:15px">Use the Range Manager login your coach gave you. You stay signed in on this device.</p>
@@ -724,6 +726,29 @@ function draw(){
           <span class="score"><b>${l.r.total}</b><span class="label">${l.r.xs}x</span></span>
           ${laneLine(l)}</div>`).join("")}</div></div>`; }).join("");
 }
+/* ---- install: one tap on Android (Chrome), or the steps when Chrome does not offer it. iPhone: unchanged (Safari) ---- */
+let installEvt = window.__bip || null;
+const isStandalone = () => { try { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; } catch(e){ return false; } };
+const isAndroid = () => /Android/i.test(navigator.userAgent) && !/iPhone|iPad|iPod/.test(navigator.userAgent);
+function drawInstall(){
+  const c = $("#instCard"); if (!c) return;
+  if (isStandalone() || !isAndroid() || Date.now() - (Number(lsGet("rm-inst-later")) || 0) < 7 * 864e5) { c.hidden = true; c.innerHTML = ""; return; }
+  c.hidden = false;
+  const head = `<div class="row" style="gap:12px;align-items:center"><img src="icon-192.png" alt="" width="44" height="44" style="border-radius:10px;flex:none"><div style="flex:1;min-width:0"><b style="font-size:17px">Install Range Manager</b><br><span class="muted" style="font-size:14px">Opens like an app from your home screen, even without signal.</span></div></div>`;
+  const later = `<button class="ghost" type="button" id="instLater">Not now</button>`;
+  if (!installEvt && lsGet("rm-installed")) { c.innerHTML = `<b style="font-size:16px">✓ Range Manager is installed</b><span style="font-size:14px">Close this browser and open <b>Range Manager</b> from the icon on your home screen.</span>`; return; }
+  if (installEvt) c.innerHTML = head + `<div class="row"><button class="primary big" type="button" id="instGo" style="flex:1">Install</button>${later}</div>`;
+  else if (/SamsungBrowser/i.test(navigator.userAgent)) c.innerHTML = head + `<ol style="margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:15px"><li>Tap <b>☰</b> at the bottom right.</li><li>Tap <b>Add page to</b> › <b>Home screen</b> (or <b>Install</b>), then <b>Add</b>.</li><li>Open <b>Range Manager</b> from its new icon.</li></ol><div class="row">${later}</div>`;
+  else c.innerHTML = head + `<ol style="margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:15px"><li>In <b>Chrome</b>, tap <b>⋮</b> at the top right.</li><li>Tap <b>Install app</b> (on some phones <b>Install and create shortcut</b> or <b>Add to Home screen</b>), then <b>Install</b>.</li><li>Open <b>Range Manager</b> from its new icon.</li></ol>
+    <p class="muted" style="margin:0;font-size:13px"><b>Opened from WhatsApp?</b> Tap ⋮ › <b>Open in Chrome</b> first.<br><b>Says it can't install?</b> (Vivo, Oppo, Realme, Xiaomi) Phone Settings › Apps › Chrome › Permissions › allow <b>Home screen shortcuts</b>.<br><b>Already installed?</b> Open Range Manager from its icon.</p><div class="row">${later}</div>`;
+  const g = $("#instGo"); if (g) g.onclick = async () => { const e = installEvt; if (!e) return drawInstall(); g.disabled = true;
+    try { await e.prompt(); await e.userChoice; } catch(x){} installEvt = null; drawInstall(); };
+  const l = $("#instLater"); if (l) l.onclick = () => { lsSet("rm-inst-later", String(Date.now())); drawInstall(); };
+}
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; drawInstall(); });
+window.addEventListener("appinstalled", () => { installEvt = null; lsSet("rm-installed", "1"); drawInstall(); });
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "127.0.0.1" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
+drawInstall();
 window.__rm = {lanes: () => lanes, matchName, squad: () => squad, waiting: () => waiting, reloadWaiting: () => loadWaiting()};
 boot();
 </script>
