@@ -88,6 +88,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .posbar .fill{height:100%;border-radius:5px}
 .chartbox{overflow-x:auto}
 .chartbox svg{display:block;width:100%;height:auto;min-width:320px}
+#trCard .chartbox{overflow:visible}#trCard .chartbox svg{min-width:0}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .legend i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
 
@@ -219,6 +220,10 @@ textarea{min-height:72px;resize:vertical}
 .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{flex:1;border:0;border-radius:0;justify-content:center;border-left:1px solid var(--line)}
 .seg button:first-child{border-left:0}
+.trf{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}.trf .seg button{padding:8px 10px;font-size:14px;white-space:nowrap}.trf select{min-height:40px}
+.trinfo{margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+details.sess.flash{animation:trflash 1.6s ease-out}@keyframes trflash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+table.sq th button.sqh{all:unset;cursor:pointer;font:inherit;color:inherit;white-space:nowrap}table.sq th button.sqh:focus-visible{outline:2px solid var(--accent)}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 .scoregrid{display:grid;gap:8px}
 .scoregrid .sr{display:grid;grid-template-columns:28px repeat(var(--n),minmax(0,1fr)) 56px 64px;gap:6px;align-items:center}
@@ -597,11 +602,11 @@ function renderShooter(id){
       </div>
       <p class="label" style="margin:0">Bar scale 7.0 – 10.0${PL.length > 1 ? " · " + weakest(posAvg) : ""}</p>
     </div>
-    <div class="card">
+    ${MODE === "coach" ? `<div class="card" id="trCard">${coachTrend(sh, scored, PL)}</div>` : `<div class="card">
       <div class="row"><h2>Trend</h2><span class="spacer"></span><span class="label">avg per shot · last ${Math.min(calcs.length,15)}</span></div>
       <div class="chartbox">${trendChart(scored.slice(0,15).reverse())}</div>
       <div class="legend">${PL.map(([k,n,c])=>`<span><i style="background:var(${c})"></i>${n}</span>`).join("")}<span><i style="background:var(--ink);height:2px"></i>Overall</span></div>
-    </div>` : "";
+    </div>`}` : "";
   const sessionsHtml = `<div class="row"><h2>Sessions</h2><span class="spacer"></span><button id="logHere">+ Log session</button></div>
     ${ss.length ? `<div class="list" id="sessList">${ss.map(sessionBlock).join("")}</div>` :
       `<div class="notice">No sessions yet. Tap <b>Log</b> to record the first one.</div>`}`;
@@ -650,7 +655,8 @@ function renderShooter(id){
   on("#openLast", () => { recDisc = discKey(lastS); uiTab = "records"; route(); window.scrollTo(0,0); });
   on("#bkNow", exportBackup); wireFbCard();
   wireBackup(); wireCsv();
-  v.querySelectorAll("#discSeg button").forEach(b => b.onclick = () => { recDisc = b.dataset.d; patFilter = "all"; renderShooter(id); });
+  v.querySelectorAll("#discSeg button").forEach(b => b.onclick = () => { recDisc = b.dataset.d; patFilter = "all"; trSel = null; renderShooter(id); });
+  if (MODE === "coach" && tab === "records" && scored.length) wireTrend(v, sh, scored, PL);
   v.querySelectorAll("[data-resume]").forEach(b => b.onclick = () => openFlowStep({sid: b.dataset.resume, step: 2}));
   v.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { const s = state.sessions.find(x => x.id === b.dataset.edit); if (isDry(s)) return openFlowStep({sid: s.id, step: 2}); openSessionForm(s); });
   v.querySelectorAll("[data-del]").forEach(b => b.onclick = () => askDeleteSession(b));
@@ -686,7 +692,7 @@ function sessionBlock(s, idx){
   }).join("");
   const grp = POS.filter(([k]) => s.group?.[k]).map(([k,nm]) => `<span class="pos ${k}">${k}</span> <b class="num">${s.group[k]} cm</b>`).join(" &nbsp; ");
   const cond = [evOf(s) === "rapid" && s.timeLimit ? `Time limit ${s.timeLimit} s per series` : "", s.range, s.wind && "Wind "+s.wind, s.light && "Light "+s.light, s.temp && s.temp].filter(Boolean).join(" · ");
-  return `<details class="sess" ${idx===0 || dupsOf(s).length ? "open" : ""}>
+  return `<details class="sess" id="sess-${esc(s.id)}" ${idx===0 || dupsOf(s).length ? "open" : ""}>
     <summary>
       <span><b>${esc(fmtDate(s.date))}</b> <span class="chip">${esc(discLabel(s))}</span>${discKey(s) === "300-3p" && evOf(s) === "rapid" ? ` <span class="chip evchip rapid">Mil Rapid</span>` : ""} <span class="chip">${esc(kindLabel(s.kind))}</span>${s.source?.kind === "range" ? ` <span class="chip rngchip">Range</span>` : ""}${sprOf(s)!==10 && !isDry(s) ? ` <span class="chip">${sprOf(s)}-shot series</span>` : ""}${MODE === "coach" ? (s.source?.kind === "shooter" ? ` <span class="chip srcchip">From shooter${s.source.verified ? " ✓" : ""}</span>` : "") : (s.sentAt && (s.updatedAt||0) <= s.sentAt + 5000 ? ` <span class="chip" style="color:var(--good);border-color:var(--good)">Sent</span>` : ` <span class="chip" style="color:var(--warn);border-color:var(--warn)">Not sent</span>`)}</span>
       <span class="num" style="grid-row:1/3;align-self:center;text-align:right"><b style="font-size:20px">${isDry(s) ? dryN(s).n : isGroup(s) ? "—" : fmtNum(c.total)}</b><span class="muted">${isDry(s) ? " " + dryN(s).u : "/" + c.max}</span>${isDry(s) ? "" : `<br><span class="label">${c.x} inner 10s</span>`}</span>
@@ -760,6 +766,96 @@ function trendChart(list){
   const step = Math.max(1, Math.ceil(list.length/6));
   const labels = list.map((s,i)=> (i%step===0 || i===list.length-1) ? `<text x="${x(i)}" y="${H-12}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono,monospace">${esc((s.date||"").slice(5).split("-").reverse().join("/"))}</text>` : "").join("");
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Average score per shot over recent sessions">${g}${line("K","--k",2)}${line("P","--p",2)}${line("S","--s",2)}${line(null,"--ink",2.5)}${labels}</svg>`;
+}
+
+/* ---- coach: tap-through trend chart (filters, tap a point, compare two shooters) ---- */
+let trFor = null, trSel = null, trCmp = "";
+const TR_PER = [["15","Last 15"],["90","3 months"],["all","All"]];
+const trAgo = s => (Date.now() - new Date((s.date || "") + "T12:00:00").getTime()) / 864e5;
+const trDateOk = s => /^\d{4}-\d{2}-\d{2}$/.test(s.date || "") && Number.isFinite(new Date(s.date + "T12:00:00").getTime());
+const trKind = list => { const k = lsGet("rc-tr-kind") || "all"; return k !== "all" && list.some(s => (s.kind || "Practice") === k) ? k : "all"; };
+function trFilter(list, kind){   // list newest first -> filtered, oldest first
+  const per = lsGet("rc-tr-per") || "15";
+  let l = list.filter(s => trDateOk(s) && (kind === "all" || (s.kind || "Practice") === kind));
+  if (per === "90") l = l.filter(s => trAgo(s) <= 91); else if (per === "15") l = l.slice(0, 15);
+  return l.slice().reverse();
+}
+function coachTrend(sh, scored, PL){
+  if (trFor !== sh.id) { trFor = sh.id; trSel = null; trCmp = ""; }
+  let pos = lsGet("rc-tr-pos") || "all"; if (pos !== "all" && !PL.some(([k]) => k === pos)) pos = "all";
+  const kind = trKind(scored), per = lsGet("rc-tr-per") || "15";
+  const kinds = [...new Set(scored.map(s => s.kind || "Practice"))];
+  const dk = scored[0] ? discKey(scored[0]) : null;
+  const others = MODE === "coach" ? state.shooters.filter(o => o.id !== sh.id && sessionsFor(o.id).some(s => discKey(s) === dk && !noScore(s))).sort((a,b) => (a.name||"").localeCompare(b.name||"")) : [];
+  if (trCmp && !others.some(o => o.id === trCmp)) trCmp = "";
+  const cmpSh = trCmp ? state.shooters.find(o => o.id === trCmp) : null;
+  const mine = trFilter(scored, kind);
+  const theirs = cmpSh ? trFilter(sessionsFor(cmpSh.id).filter(s => discKey(s) === dk && !noScore(s)), kind) : [];
+  const val = (s, k) => { const c = calc(s); return k ? c.pos[k]?.avg ?? null : c.avg; };
+  const chip = (grp, v, t, on) => `<button type="button" data-tr="${grp}" data-v="${esc(v)}" aria-pressed="${on}">${esc(t)}</button>`;
+  const filters = `<div class="trf">
+      ${PL.length > 1 ? `<div class="seg">${chip("pos","all","All",pos==="all")}${PL.map(([k,n]) => chip("pos",k,n,pos===k)).join("")}</div>` : ""}
+      ${kinds.length > 1 ? `<div class="seg">${chip("kind","all","All types",kind==="all")}${KINDS.filter(([k]) => kinds.includes(k)).map(([k,t]) => chip("kind",k,t,kind===k)).join("")}</div>` : ""}
+      <div class="seg">${TR_PER.map(([k,t]) => chip("per",k,t,per===k)).join("")}</div>
+      ${others.length ? `<select id="trCmp" aria-label="Compare with another shooter"><option value="">Compare with…</option>${others.map(o => `<option value="${esc(o.id)}" ${o.id === trCmp ? "selected" : ""}>${esc(o.name || o.serviceNo || "?")}</option>`).join("")}</select>` : ""}
+    </div>`;
+  const head = `<div class="row"><h2>Trend</h2><span class="spacer"></span><span class="label">avg per shot · ${mine.length} session${mine.length === 1 ? "" : "s"}</span></div>`;
+  if (!mine.length) return head + filters + `<p class="muted" style="margin:6px 0 0">No sessions match these filters.</p>`;
+  // x by date; sessions on the same day spread a little
+  const tOf = list => { const byDay = {}; list.forEach(s => (byDay[s.date] = byDay[s.date] || []).push(s));
+    const m = new Map(); for (const d in byDay) { const L = byDay[d], t0 = new Date(d + "T12:00:00").getTime(); L.forEach((s,i) => m.set(s, t0 + (i - (L.length - 1) / 2) * 0.3 * 864e5)); } return m; };
+  const tm = tOf(mine), tt = tOf(theirs);
+  const ts = [...tm.values(), ...tt.values()], t0 = Math.min(...ts), t1 = Math.max(...ts);
+  const W = 440, H = 250, L = 36, R = 10, T = 12, B = 30;
+  const x = t => t1 === t0 ? (L + W - R) / 2 : L + (t - t0) * (W - L - R) / (t1 - t0);
+  const lines = pos === "all" ? [...PL.map(([k,,c]) => ({k, c, w: 2})), {k: null, c: "--ink", w: 2.5}] : [{k: pos, c: PL.find(([k]) => k === pos)[2], w: 2.5}];
+  const cmpKey = pos === "all" ? null : pos;
+  const vals = []; for (const s of mine) for (const l of lines) { const v = val(s, l.k); if (v !== null) vals.push(v); }
+  for (const s of theirs) { const v = val(s, cmpKey); if (v !== null) vals.push(v); }
+  if (!vals.length) return head + filters + `<p class="muted">Enter scores to see the trend.</p>`;
+  let lo = Math.floor(Math.min(...vals) * 2) / 2, hi = Math.min(10.9, Math.ceil(Math.max(...vals) * 2) / 2); if (hi - lo < 1) lo = Math.max(0, hi - 1);
+  const y = v => T + (hi - v) * (H - T - B) / (hi - lo);
+  const step = Math.max(0.5, Math.ceil((hi - lo) / 6 * 2) / 2);
+  let g = ""; for (let t = lo; t <= hi + 1e-9; t += step) g += `<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${L-5}" y="${y(t)+4}" text-anchor="end" font-size="12" fill="var(--muted)" font-family="IBM Plex Mono,monospace">${t.toFixed(1)}</text>`;
+  const sel = trSel && (mine.find(s => s.id === trSel) || theirs.find(s => s.id === trSel)), selMine = sel && mine.includes(sel);
+  if (sel) g += `<line x1="${x((selMine ? tm : tt).get(sel))}" x2="${x((selMine ? tm : tt).get(sel))}" y1="${T}" y2="${H-B}" stroke="var(--muted)" stroke-dasharray="3 4"/>`;
+  const poly = (list, m, k, c, w, dash) => { const p = list.map(s => { const v = val(s, k); return v === null ? null : [x(m.get(s)), y(v), s]; }).filter(Boolean); if (!p.length) return "";
+    return `<polyline points="${p.map(q => q[0] + "," + q[1]).join(" ")}" fill="none" stroke="var(${c})" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${dash ? 'stroke-dasharray="7 5"' : ""}/>` +
+      p.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="${q[2] === sel ? 6 : 3}" fill="var(${c})" ${q[2] === sel ? 'stroke="var(--surface)" stroke-width="2"' : ""}/>`).join(""); };
+  for (const l of lines) g += poly(mine, tm, l.k, l.c, l.w);
+  if (cmpSh) g += poly(theirs, tt, cmpKey, "--olive", 2.5, true);
+  // date labels
+  // dates: evenly across the whole time shown (both shooters)
+  const nLab = t1 === t0 ? 1 : 4;
+  for (let i = 0; i < nLab; i++) { const t = nLab === 1 ? t0 : t0 + i * (t1 - t0) / (nLab - 1), xx = x(t), an = nLab === 1 ? "middle" : i === 0 ? "start" : i === nLab - 1 ? "end" : "middle";
+    const d = new Date(t); g += `<text x="${an === "start" ? L : an === "end" ? W - R : xx}" y="${H-10}" text-anchor="${an}" font-size="12" fill="var(--muted)" font-family="IBM Plex Mono,monospace">${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}${(t1 - t0) > 300 * 864e5 ? "/" + String(d.getFullYear()).slice(2) : ""}</text>`; }
+  // tap areas: a band per session of this shooter, a circle per session of the other
+  const xs = mine.map(s => x(tm.get(s)));
+  g += mine.map((s,i) => { const a = i ? (xs[i-1] + xs[i]) / 2 : L - 10, b = i < mine.length - 1 ? (xs[i] + xs[i+1]) / 2 : W; return `<rect x="${a}" y="0" width="${Math.max(1, b - a)}" height="${H}" fill="transparent" data-tp="${esc(s.id)}" style="cursor:pointer"/>`; }).join("");
+  if (cmpSh) g += theirs.map(s => { const v = val(s, cmpKey); return v === null ? "" : `<circle cx="${x(tt.get(s))}" cy="${y(v)}" r="16" fill="transparent" data-tp="${esc(s.id)}" style="cursor:pointer"/>`; }).join("");
+  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Average score per shot over time. Tap a point to see the session.">${g}</svg>`;
+  const legend = `<div class="legend">${lines.map(l => `<span><i style="background:var(${l.c})${l.k ? "" : ";height:2px"}"></i>${l.k ? PL.find(([k]) => k === l.k)[1] : "Overall"}</span>`).join("")}${cmpSh ? `<span><i style="background:var(--olive);height:2px"></i>${esc(cmpSh.name || "?")} ${theirs.length ? `(dashed${pos === "all" ? ", overall" : ""})` : "· no sessions in these filters"}</span>` : ""}</div>`;
+  let info = `<p class="label" style="margin:6px 0 0">Tap a point to see that session.</p>`;
+  if (sel) { const c = calc(sel), who = selMine ? null : cmpSh, idx = mine.indexOf(sel);
+    const posTxt = posOf(sel).map(([k]) => c.pos[k]?.avg != null ? `<span class="pos ${k}">${k}</span> <b class="num">${c.pos[k].avg.toFixed(2)}</b>` : "").filter(Boolean).join(" &nbsp; ");
+    info = `<div class="trinfo" role="status">
+      <div><b>${who ? esc(who.name || "?") + " · " : ""}${esc(fmtDate(sel.date))}</b> <span class="chip">${esc(kindLabel(sel.kind))}</span></div>
+      <div class="num" style="margin-top:4px">Score <b>${fmtNum(c.total)}</b>${c.shots ? ` / ${c.shots * 10}` : ""} · avg <b>${c.avg != null ? c.avg.toFixed(2) : "—"}</b>${c.x ? ` · ${c.x} X` : ""}</div>
+      ${posTxt ? `<div style="margin-top:4px">${posTxt}</div>` : ""}
+      <div class="row" style="margin-top:8px;gap:8px">${selMine ? `<button type="button" data-trstep="-1" ${idx <= 0 ? "disabled" : ""} aria-label="Earlier session">‹</button><button type="button" data-trstep="1" ${idx >= mine.length - 1 ? "disabled" : ""} aria-label="Later session">›</button>` : ""}<span class="spacer"></span>
+        ${selMine ? `<button type="button" class="primary" data-tropen="${esc(sel.id)}">Open session</button>` : `<button type="button" class="primary" data-trgo="${esc(who.id)}">Open ${esc(who.name || "shooter")}</button>`}</div></div>`; }
+  return head + filters + `<div class="chartbox">${svg}</div>` + legend + info;
+}
+function wireTrend(v, sh, scored, PL){
+  const card = v.querySelector("#trCard"); if (!card) return;
+  const redraw = () => { card.innerHTML = coachTrend(sh, scored, PL); wireTrend(v, sh, scored, PL); };
+  card.querySelectorAll("[data-tr]").forEach(b => b.onclick = () => { lsSet("rc-tr-" + b.dataset.tr, b.dataset.v); trSel = null; redraw(); });
+  const cs = card.querySelector("#trCmp"); if (cs) cs.onchange = () => { trCmp = cs.value; trSel = null; redraw(); };
+  card.querySelectorAll("[data-tp]").forEach(r => r.addEventListener("click", () => { trSel = trSel === r.dataset.tp ? null : r.dataset.tp; redraw(); }));
+  card.querySelectorAll("[data-trstep]").forEach(b => b.onclick = () => { const m = trFilter(scored, trKind(scored)), i = m.findIndex(s => s.id === trSel) + Number(b.dataset.trstep); if (m[i]) { trSel = m[i].id; redraw(); } });
+  const op = card.querySelector("[data-tropen]"); if (op) op.onclick = () => { const d = document.getElementById("sess-" + op.dataset.tropen); if (!d) return;
+    d.open = true; d.scrollIntoView({behavior: "smooth", block: "start"}); d.classList.remove("flash"); void d.offsetWidth; d.classList.add("flash"); };
+  const go = card.querySelector("[data-trgo]"); if (go) go.onclick = () => { location.hash = "shooter-" + go.dataset.trgo; };
 }
 
 /* ---- sheets ---- */
@@ -2829,9 +2925,17 @@ function squadAnalysis(shooters){
     const lastD = all[0]?.date || null, idle = lastD ? Math.floor(ago(all[0])) : null;
     return {sh, recent, best, chg, sd, n: cs.length, w: w.length, wShots: shotsOf(w), m4: m4.length, m4Shots: shotsOf(m4), lastD, idle};
   });
-  const ranked = rows.filter(r => r.recent !== null).sort((a,b) => b.recent - a.recent).concat(rows.filter(r => r.recent === null));
+  // sort by a tapped column (default: recent, best first); shooters with no figure stay at the bottom
+  let [sk, sdir] = (lsGet("rc-sq-sort") || "recent:-1").split(":"); sdir = Number(sdir) || -1;
+  const SQK = {name: r => (r.sh.name || "").toLowerCase(), recent: r => r.recent, best: r => r.best, chg: r => r.chg, sd: r => r.sd};
+  if (!SQK[sk]) sk = "recent";
+  const has = rows.filter(r => SQK[sk](r) !== null), none = rows.filter(r => SQK[sk](r) === null);
+  has.sort((a,b) => { const p = SQK[sk](a), q = SQK[sk](b); const d = sk === "name" ? p.localeCompare(q) : p - q; return d * sdir || (b.recent ?? -1) - (a.recent ?? -1); });
+  none.sort((a,b) => (a.sh.name || "").localeCompare(b.sh.name || ""));
+  const ranked = has.concat(none);
+  const sqh = (k, t, first) => `<button type="button" class="sqh" data-sqs="${k}" data-first="${first}" aria-label="Sort by ${t}">${t}${sk === k ? (sdir > 0 ? " ▲" : " ▼") : ""}</button>`;
   const f2 = v => v === null ? "–" : v.toFixed(2);
-  const table = `<div class="tablewrap"><table class="anat sq"><thead><tr><th>#</th><th>Shooter</th><th>Recent</th><th>Best</th><th>4 wk</th><th>Steady</th>${tgt ? "<th>Target</th>" : ""}</tr></thead><tbody>${ranked.map((r,i) => `<tr><td class="num">${r.recent === null ? "" : i+1}</td><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td><td class="num"><b>${f2(r.recent)}</b></td><td class="num">${f2(r.best)}</td>
+  const table = `<div class="tablewrap"><table class="anat sq"><thead><tr><th>#</th><th>${sqh("name","Shooter",1)}</th><th>${sqh("recent","Recent",-1)}</th><th>${sqh("best","Best",-1)}</th><th>${sqh("chg","4 wk",-1)}</th><th>${sqh("sd","Steady",1)}</th>${tgt ? "<th>Target</th>" : ""}</tr></thead><tbody>${ranked.map((r,i) => `<tr><td class="num">${SQK[sk](r) === null || sk === "name" ? "" : i+1}</td><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td><td class="num"><b>${f2(r.recent)}</b></td><td class="num">${f2(r.best)}</td>
       <td class="num ${r.chg === null ? "" : r.chg >= 0 ? "okt" : "warnt"}">${r.chg === null ? "–" : (r.chg >= 0 ? "+" : "") + r.chg.toFixed(2)}</td><td class="num">${r.sd === null ? "–" : "±" + r.sd.toFixed(2)}</td>${tgt ? `<td>${r.recent === null ? "" : r.recent >= tgt ? `<span class="okt">✓</span>` : `<span class="warnt">${(tgt - r.recent).toFixed(2)} short</span>`}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
   const load = `<div class="tablewrap"><table class="anat sq"><thead><tr><th>Shooter</th><th>7 days</th><th>28 days</th><th>Last</th></tr></thead><tbody>${rows.slice().sort((a,b) => (b.m4Shots - a.m4Shots)).map(r => `<tr><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td>
       <td class="num">${r.w} / ${r.wShots}</td><td class="num">${r.m4} / ${r.m4Shots}</td><td class="num ${r.idle === null || r.idle >= 14 ? "warnt" : r.idle >= 7 ? "amber" : ""}">${r.lastD ? esc(dShort(r.lastD)) + (r.idle >= 7 ? `<br><small>${r.idle} days</small>` : "") : "never"}</td></tr>`).join("")}</tbody></table></div>`;
@@ -2843,6 +2947,8 @@ function squadAnalysis(shooters){
 }
 function wireSquadAnalysis(v){
   const d = v.querySelector("#sqDisc"); if (d) d.onchange = () => { lsSet("rc-sq-disc", d.value); route(); };
+  v.querySelectorAll("[data-sqs]").forEach(b => b.onclick = () => { const [k, dir] = (lsGet("rc-sq-sort") || "recent:-1").split(":");
+    lsSet("rc-sq-sort", b.dataset.sqs + ":" + (k === b.dataset.sqs ? -Number(dir) : Number(b.dataset.first))); route(); });
   const t = v.querySelector("#sqTgt"); if (t) t.onchange = () => { const x = parseFloat(t.value); lsSet("rc-sq-target-" + (d ? d.value : ""), Number.isFinite(x) && x > 0 && x <= 10.9 ? String(x) : null); route(); };
 }
 
