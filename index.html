@@ -4061,6 +4061,27 @@ function wireReview(){
   document.querySelectorAll("[data-rvkind]").forEach(s => s.onchange = () => {
     act(s, () => setRelayKind(s.dataset.rvkind, s.value), "Relay changed to " + s.options[s.selectedIndex].text + " for every shooter"); });
 }
+/* RC Coach: shooters approved on the Approvals page join the squad at once (before their first session),
+   so their range results can reach them. Matched by Shooter ID, so a later session from them files under the same shooter */
+let apprBusy = false;
+async function syncApproved(){
+  if (MODE !== "coach" || apprBusy) return 0;
+  if (!state.ready) { setTimeout(syncApproved, 500); return 0; }
+  let reg = []; try { reg = JSON.parse(lsGet("rc-approved") || "[]"); } catch(e){ return 0; }
+  apprBusy = true; let added = 0;
+  try {
+    for (const r of reg) {
+      if (!r || !normId(r.id) || !r.n) continue;
+      if (state.shooters.some(x => normId(x.serviceNo) === normId(r.id))) continue;
+      const id = "ap-" + normId(r.id).toLowerCase().slice(0, 40);
+      await state.db.collection("shooters").doc(id).set({name: String(r.n).trim(), serviceNo: String(r.id).trim(), mobile: normMob(r.m || ""), coachCode: r.c || (r.m ? await codeFor(r.id, r.m) : ""), approved: true, rifle: "", notes: "", goalAvg: null, goalGroup: null, fromApprovals: true, createdAt: Date.now(), updatedAt: Date.now()});
+      added++;
+    }
+  } catch(e){ console.warn("approved", e); }
+  finally { apprBusy = false; }
+  if (added) toast(`${added} approved shooter${added === 1 ? "" : "s"} added to the squad`, 3500);
+  return added;
+}
 function rngInfo(){ const at = Number(lsGet("rc-rng-at")) || 0; return at ? "Checked " + new Date(at).toLocaleString(undefined, {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"}) : "Not checked yet"; }
 function rangeCard(){
   const a = fbA(); let ss = null; try { ss = JSON.parse(lsGet("rc-squad-sent") || "null"); } catch(e){}
@@ -4139,6 +4160,7 @@ route();
   if (!lsGet("rc-seen-ver") && !(MODE === "coach" ? (state.sessions.length || state.shooters.length) : me())) lsSet("rc-seen-ver", APP_VERSION);   // new install
   state.ready = true; route(); checkFbHash();
   if (MODE === "coach") { window.addEventListener("online", () => syncFromTally(false)); setTimeout(() => syncFromTally(false), 1500); setTimeout(() => autoReadAll(), 4000); }
+  if (MODE === "coach") { syncApproved(); document.addEventListener("visibilitychange", () => { if (!document.hidden) syncApproved(); }); }
   const rngGo = () => MODE === "coach" ? fetchRangeCoach(false) : fetchRangeShooter(false);
   setTimeout(rngGo, MODE === "coach" ? 2500 : 1500); window.addEventListener("online", rngGo);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - rngLast > 120000) rngGo(); });
