@@ -1020,7 +1020,7 @@ function openSessionForm(s, presetShooter){
     <form id="sf" class="fields">
       <div class="field full"><label for="s-sh">Shooter</label><select id="s-sh">${shooters.map(x=>`<option value="${esc(x.id)}" ${x.id===sel?"selected":""}>${esc(shooterLabel(x))}</option>`).join("")}</select></div>
       <div class="field"><label for="s-date">Date</label><input id="s-date" type="date" value="${esc(s?.date || today())}" required></div>
-      <div class="field"><label for="s-kind">Type</label><select id="s-kind">${KINDS.map(([k,l])=>`<option value="${k}" ${k===(s?.kind||"Practice")?"selected":""}>${l}</option>`).join("")}</select></div>
+      <div class="field"><label for="s-kind">Type</label><select id="s-kind">${kindsUi(s?.kind).map(([k,l])=>`<option value="${k}" ${k===(s?.kind||"Practice")?"selected":""}>${l}</option>`).join("")}</select></div>
       <div class="field full"><label for="s-disc">Event</label><select id="s-disc">${Object.entries(DISC).filter(([k]) => k !== "drill" || f.disc === "drill").map(([k,d]) => `<option value="${k}" ${k===f.disc?"selected":""}>${d.name}</option>`).join("")}</select></div>
       <div id="box300" class="full" style="display:contents" ${f.disc === "300-3p" ? "" : "hidden"}>
       <div class="field full"><label>300m event</label><div class="seg" id="evSeg">${Object.entries(EVENTS).map(([k,v])=>`<button type="button" data-e="${k}" aria-pressed="${k===f.event}">${v}</button>`).join("")}</div></div>
@@ -2751,7 +2751,7 @@ function showUpdateBar(){
 }
 /* ---- what's new: shown once after an update ---- */
 const APP_VERSION = "2026-12-24";   // What's new text version: change only when there is something to announce
-const APP_BUILD = 25;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
+const APP_BUILD = 26;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
 const WHATS_NEW = {
   shooter: ["<b>Coach feedback comes to you by itself:</b> when your coach writes feedback, it appears on your Today page and under the session the next time you open Range Card with internet. No more copying from WhatsApp.",
             "Results from the range keep arriving by themselves, with every shot and the result PDF."],
@@ -3099,7 +3099,9 @@ function clicksFor(mm){
 
 /* ---- Session kinds ---- */
 const KINDS = [["Practice","Training"],["Match","Match"],["Selection trial","Selection"],["Grouping/zeroing","Grouping prac"],["Dry practice","Dry prac"]];
-const kindLabel = k => (KINDS.find(x => x[0] === k) || [k, k || "Training"])[1];
+// shooter app: Live prac, Match, Grouping prac, Dry prac (Selection only shows on a session that already is one, e.g. a range result the coach marked Selection)
+const kindsUi = cur => MODE === "coach" ? KINDS : KINDS.filter(([k]) => k !== "Selection trial" || k === cur).map(([k, l]) => [k, k === "Practice" ? "Live prac" : l]);
+const kindLabel = k => MODE !== "coach" && (k === "Practice" || !k) ? "Live prac" : (KINDS.find(x => x[0] === k) || [k, k || "Training"])[1];
 const WELL_CHIPS = ["Natural point of aim","Position","Hold","Trigger","Follow-through","Breathing","Shot plan","Wind reading"];
 const WORK_CHIPS = ["Natural point of aim","Position","Hold","Trigger","Follow-through","Breathing","Shot plan","Wind reading","Time"];
 const E_SYSTEMS = ["Megalink","SIUS","Meyton","DISAG","Other"];
@@ -3135,7 +3137,7 @@ function openLogFlow(shooterId){
   const sh = shooterById(shooterId), last = sessionsFor(shooterId)[0];
   const f = {
     disc: last ? discKey(last) : "50-3p",
-    kind: last && last.kind ? last.kind : "Practice",
+    kind: last && last.kind && kindsUi().some(([k]) => k === last.kind) ? last.kind : "Practice",
     perPos: last ? perPosOf(last) : 20,
     spr: last ? sprOf(last) : 10,
     event: last ? evOf(last) : "slow", timeLimit: last?.timeLimit ?? null,
@@ -3154,7 +3156,7 @@ function openLogFlow(shooterId){
     <div><div class="flabel">Event</div>
       <div class="tiles" id="lfDisc">${Object.entries(DISC).map(([k,d]) => `<button type="button" class="tile${k==="drill"?" dashed":""}" data-d="${k}"><b>${d.name}</b><span>${d.sub}</span></button>`).join("")}</div></div>
     <div><div class="flabel">Session type</div>
-      <div class="seg" id="lfKind">${KINDS.map(([v,l]) => `<button type="button" data-k="${esc(v)}" style="padding:10px 4px;font-size:13px">${l}</button>`).join("")}</div></div>
+      <div class="seg" id="lfKind">${kindsUi().map(([v,l]) => `<button type="button" data-k="${esc(v)}" style="padding:10px 4px;font-size:13px">${l}</button>`).join("")}</div></div>
     <div id="lfOpts" style="display:flex;flex-direction:column;gap:12px"></div>
     <div><div class="flabel" id="lfSprLbl">Shots per series</div><div class="seg" id="lfSpr"></div></div>
     <div class="hint" id="lfDryTip" hidden><b>Dry practice:</b> no live rounds and no score. On the next screen choose your drills: call shots, NPA check, holding, blank wall, countdown trigger, eyes-closed balance and position build. Your coach sees the results.</div>
