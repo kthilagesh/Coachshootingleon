@@ -2815,7 +2815,7 @@ function showUpdateBar(){
 }
 /* ---- what's new: shown once after an update ---- */
 const APP_VERSION = "2026-12-25b";   // What's new text version: change only when there is something to announce
-const APP_BUILD = 29;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
+const APP_BUILD = 30;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
 // one line per change, shown once after an update (not to brand-new users)
 const WHATS_NEW = {
   shooter: ["<b>New name and icon: Blazing Sword Marksman.</b> Your records, results and squad rank are the same as before.",
@@ -4762,6 +4762,9 @@ route();
   state.db.collection("sessions").onSnapshot(sn => { state.sessions = sn.docs.map(d => ({id:d.id, ...d.data()})); if (state.ready && !$("#sheetRoot").innerHTML) route(); });
   if (!lsGet("rc-seen-ver") && !(MODE === "coach" ? (state.sessions.length || state.shooters.length) : me())) lsSet("rc-seen-ver", APP_VERSION);   // new install
   state.ready = true; route(); checkFbHash();
+  { const sp = document.getElementById("splash");   // shooter app: the Blazing Sword Marksman emblem, big, each time the app opens; tap to skip
+    if (sp) { const go = () => { if (!sp.isConnected) return; sp.style.opacity = "0"; setTimeout(() => sp.remove(), 480); };
+      sp.addEventListener("click", go); setTimeout(go, Math.max(600, 2200 - performance.now())); } }
   if (MODE === "coach") { window.addEventListener("online", () => syncFromTally(false)); setTimeout(() => syncFromTally(false), 1500); setTimeout(() => autoReadAll(), 4000); }
   if (MODE === "coach") setTimeout(() => alignRangeEvents(), 6000);
   if (MODE === "coach") { setTimeout(mergeDupShooters, 1200); syncApproved(); document.addEventListener("visibilitychange", () => { if (!document.hidden) { syncApproved(); cloudSync(false); } });
