@@ -4459,11 +4459,11 @@ const boardRows = xs => xs.filter(x => (x.st === "sent" || x.st === "assigned") 
       tot: Number(x.j.total) || 0, x: Number(x.j.xs) || 0, ev: has.P && !has.K && !has.S ? "prone" : sh ? shEv(sh) : /rapid/i.test(x.j.comp || "") ? "rapid" : "slow", comp: x.j.comp || "", club: x.j.club || "", d: x.j.d}; })
   .sort((a, b) => b.tot - a.tot || b.x - a.x);
 let boardImg = null;
-async function boardImage(o){   // o: {title, sub, sub2, groups:[{label, rows}], foot}
+async function boardImage(o, scale = 1){   // o: {title, sub, sub2, groups:[{label, rows}], foot}
   try { await Promise.all(['700 40px "Barlow Condensed"', '600 30px "IBM Plex Sans"', '500 20px "IBM Plex Mono"'].map(f => document.fonts.load(f))); } catch(e){}
   if (!boardImg) { boardImg = new Image(); boardImg.src = "emblem-720.jpg"; try { await boardImg.decode(); } catch(e){ boardImg = null; } }
-  const W = 1080, rowH = 108, lab = o.groups.length > 1 || o.groups.some(gr => gr.label), H = 236 + o.groups.reduce((a, gr) => a + (lab ? 54 : 0) + 66 + gr.rows.length * rowH + 30, 0) + 100 + 40 + 50;
-  const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  const W = 1080, rowH = o.rowH || 108, ro = v => Math.round(v - (108 - rowH) / 2), lab = o.groups.length > 1 || o.groups.some(gr => gr.label), H = 236 + o.groups.reduce((a, gr) => a + (lab ? 54 : 0) + 66 + gr.rows.length * rowH + 30, 0) + (o.noSummary ? 0 : 140) + 50;
+  const c = document.createElement("canvas"); c.width = W * scale; c.height = H * scale; const g = c.getContext("2d"); g.scale(scale, scale); c.cuts = []; c.tables = [];
   const bg = g.createLinearGradient(0, 0, W * .6, H); bg.addColorStop(0, "#3b0808"); bg.addColorStop(.6, "#1a0404"); bg.addColorStop(1, "#1a0404"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
   const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
   if (boardImg) { g.save(); rr(52, 48, 150, 150, 24); g.clip(); g.drawImage(boardImg, 52, 48, 150, 150); g.restore(); }
@@ -4474,31 +4474,73 @@ async function boardImage(o){   // o: {title, sub, sub2, groups:[{label, rows}],
   let y = 236; const cols = [[72, "#", "l"], [172, "Shooter", "l"], [538, "K", "r"], [672, "P", "r"], [806, "S", "r"], [948, "Total", "r"], [1008, "X", "r"]];
   for (const gr of o.groups) {
     if (lab) { g.fillStyle = "#f5c542"; g.font = '700 40px "Barlow Condensed"'; g.fillText(gr.label.toUpperCase(), 52, y + 34); y += 54; }
-    const th = 66, tH = th + gr.rows.length * rowH; g.fillStyle = "#fff"; rr(52, y, W - 104, tH, 18); g.fill();
+    const th = 66, tH = th + gr.rows.length * rowH; g.fillStyle = "#fff"; rr(52, y, W - 104, tH, 18); g.fill(); c.tables.push({top: y * scale, hb: (y + th) * scale, end: (y + tH) * scale});
     g.save(); rr(52, y, W - 104, tH, 18); g.clip(); g.fillStyle = "#f4f1ea"; g.fillRect(52, y, W - 104, th);
     g.font = '600 22px "IBM Plex Mono"'; g.fillStyle = "#6b6b78"; for (const [cx, t, al] of cols) { g.textAlign = al === "r" ? "right" : "left"; g.fillText(t, cx, y + 42); }
     const best = {K: Math.max(...gr.rows.map(q => q.K ?? -1)), P: Math.max(...gr.rows.map(q => q.P ?? -1)), S: Math.max(...gr.rows.map(q => q.S ?? -1))};
-    gr.rows.forEach((q, i) => { const ry = y + th + i * rowH;
+    gr.rows.forEach((q, i) => { const ry = y + th + i * rowH; c.cuts.push(ry * scale);
       if (i === 0) { g.fillStyle = "#fff6dc"; g.fillRect(52, ry, W - 104, rowH); }
       g.fillStyle = "#e6e1d6"; g.fillRect(52, ry, W - 104, 1.5);
-      g.textAlign = "left"; g.fillStyle = "#9a1b1b"; g.font = '700 36px "Barlow Condensed"'; g.fillText(String(i + 1), 72, ry + 62);
-      g.fillStyle = "#14141a"; g.fillText(fit(q.n, '600 32px "IBM Plex Sans"', 292), 172, ry + 52);
-      g.fillStyle = "#8a8a96"; g.fillText(fit([q.when || "", q.relay && o.showRelay ? "Relay " + q.relay : "", "Lane " + q.lane, q.id && !q.when ? "ID " + q.id : ""].filter(Boolean).join(" · "), '500 19px "IBM Plex Mono"', 340), 172, ry + 84);
+      g.textAlign = "left"; g.fillStyle = "#9a1b1b"; g.font = '700 36px "Barlow Condensed"'; g.fillText(String(i + 1), 72, ry + ro(62));
+      g.fillStyle = "#14141a"; g.fillText(fit(q.n, '600 32px "IBM Plex Sans"', 292), 172, ry + ro(52));
+      g.fillStyle = "#8a8a96"; g.fillText(fit([q.when || "", q.relay && o.showRelay ? "Relay " + q.relay : "", "Lane " + q.lane, q.id && !q.when ? "ID " + q.id : ""].filter(Boolean).join(" · "), '500 19px "IBM Plex Mono"', 340), 172, ry + ro(84));
       g.textAlign = "right";
       for (const [k, cx] of [["K", 538], ["P", 672], ["S", 806]]) { const v = q[k]; const top = v !== null && v === best[k] && gr.rows.length > 1;
-        g.font = (top ? '600 ' : '500 ') + '28px "IBM Plex Mono"'; g.fillStyle = top ? "#9a6a00" : "#3a3a46"; g.fillText(v === null ? "–" : String(v), cx, ry + 64); }
-      g.fillStyle = "#14141a"; g.font = '700 46px "Barlow Condensed"'; g.fillText(String(q.tot), 948, ry + 68);
-      g.font = '600 30px "IBM Plex Sans"'; g.fillText(String(q.x), 1008, ry + 66); });
-    g.restore(); g.textAlign = "left"; y += tH + 30;
+        g.font = (top ? '600 ' : '500 ') + '28px "IBM Plex Mono"'; g.fillStyle = top ? "#9a6a00" : "#3a3a46"; g.fillText(v === null ? "–" : String(v), cx, ry + ro(64)); }
+      g.fillStyle = "#14141a"; g.font = '700 46px "Barlow Condensed"'; g.fillText(String(q.tot), 948, ry + ro(68));
+      g.font = '600 30px "IBM Plex Sans"'; g.fillText(String(q.x), 1008, ry + ro(66)); });
+    g.restore(); g.textAlign = "left"; c.cuts.push((y - (lab ? 54 : 0)) * scale); y += tH + 30; c.cuts.push((y - 12) * scale);
   }
+  if (!o.noSummary) {
   const all = o.groups.flatMap(gr => gr.rows), avg = all.length ? Math.round(all.reduce((a, q) => a + q.tot, 0) / all.length * 10) / 10 : 0;
   const bestOf = k => { const q = all.filter(z => z[k] !== null).sort((a, b) => b[k] - a[k])[0]; return q ? `${q[k]} · ${q.n}` : "–"; };
   const boxes = [["Average", String(avg)], ["Best kneeling", bestOf("K")], ["Best standing", bestOf("S")]], bw = (W - 104 - 36) / 3;
   boxes.forEach(([l, v], i) => { const bx = 52 + i * (bw + 18); g.fillStyle = "rgba(255,255,255,.08)"; rr(bx, y, bw, 100, 14); g.fill(); g.strokeStyle = "rgba(255,255,255,.18)"; g.lineWidth = 1.5; g.stroke();
     g.fillStyle = "#f3d9b1"; g.font = '500 18px "IBM Plex Mono"'; g.fillText(l.toUpperCase(), bx + 18, y + 34, bw - 36);
     g.fillStyle = "#f5c542"; g.fillText(fit(v, '700 40px "Barlow Condensed"', bw - 36), bx + 18, y + 80); g.font = '500 18px "IBM Plex Mono"'; });
-  y += 140; g.fillStyle = "#f3d9b1"; g.font = '500 20px "IBM Plex Mono"'; g.fillText("BLAZING SWORD MARKSMAN", 52, y); g.textAlign = "right"; g.fillText((o.foot || "Range results · Megalink").toUpperCase(), W - 52, y);
+  y += 140; }
+  else y += 10;
+  g.fillStyle = "#f3d9b1"; g.font = '500 20px "IBM Plex Mono"'; g.fillText("BLAZING SWORD MARKSMAN", 52, y); g.textAlign = "right"; g.fillText((o.foot || "Range results · Megalink").toUpperCase(), W - 52, y);
   return c;
+}
+
+/* the scoreboard as an A4 PDF (pages cut between rows, the background carried on), for WhatsApp as a document */
+async function boardPdf(o){
+  const pages = [], TOP = 60, FOOT = 110;
+  for (const gr of o.groups.filter(gr => gr.rows.length)) {   // one event per page (Slow, Military Rapid, Prone), no average / best boxes
+  const c = await boardImage({...o, groups: [{label: gr.label || "", rows: gr.rows}], noSummary: true, rowH: 90}, 2), W = c.width, pageH = Math.round(W * 842 / 595);
+  const cuts = [...new Set(c.cuts.map(Math.round))].filter(y => y > 0 && y < c.height).sort((a, b) => a - b);
+  const headAt = y => c.tables.find(t => y >= t.hb - 1 && y < t.end - 1);   // a page that starts inside a table repeats its column headings
+  let top = 0;
+  while (top < c.height - 2) { const h = top ? headAt(top) : null, room = pageH - (top ? TOP : 0) - (h ? h.hb - h.top : 0) - FOOT;
+    let end = Math.min(c.height, top + room);
+    if (end < c.height) { const ok = cuts.filter(y => y > top + room * 0.4 && y <= end); if (ok.length) end = ok[ok.length - 1];
+      const rest = cuts.filter(y => y > end), lone = rest.length <= 1; if (lone && ok.length > 1) end = ok[ok.length - 2]; }   // never one row alone on the next page
+    pages.push([top, end, h, c, top > 0]); top = end; }
+  }
+  const W = pages[0][3].width, pageH = Math.round(W * 842 / 595);
+  const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+  const put = x => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const obj = (n, body, stream) => { offs[n] = len; put(`${n} 0 obj\n${body}\n`); if (stream) { put("stream\n"); put(stream); put("\nendstream\n"); } put("endobj\n"); };
+  put("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  const kids = pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
+  obj(1, "<< /Type /Catalog /Pages 2 0 R >>"); obj(2, `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
+  for (let i = 0; i < pages.length; i++) {
+    const [a, b, h, c, cont] = pages[i], pc = document.createElement("canvas"); pc.width = W; pc.height = pageH; const g = pc.getContext("2d");
+    const bg = g.createLinearGradient(0, 0, W * .6, pageH); bg.addColorStop(0, "#3b0808"); bg.addColorStop(.6, "#1a0404"); bg.addColorStop(1, "#1a0404"); g.fillStyle = bg; g.fillRect(0, 0, W, pageH);
+    let dy = cont ? TOP : 0;
+    if (h) { const hh = h.hb - h.top; g.drawImage(c, 0, h.top, W, hh, 0, dy, W, hh); dy += hh; }
+    g.drawImage(c, 0, a, W, b - a, 0, dy, W, b - a);
+    if (pages.length > 1) { g.fillStyle = "#f3d9b1"; g.font = '500 34px "IBM Plex Mono"'; g.textAlign = "right"; g.fillText(`PAGE ${i + 1} OF ${pages.length}`, W - 104, pageH - 50); }
+    const jpg = new Uint8Array(await (await new Promise(res => pc.toBlob(res, "image/jpeg", 0.9))).arrayBuffer()), n = 3 + i * 3;
+    obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im${i} ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
+    const cs = `q 595 0 0 842 0 0 cm /Im${i} Do Q`; obj(n + 1, `<< /Length ${cs.length} >>`, enc.encode(cs));
+    obj(n + 2, `<< /Type /XObject /Subtype /Image /Width ${W} /Height ${pageH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>`, jpg);
+  }
+  const total = 3 + pages.length * 3, xref = len;
+  put(`xref\n0 ${total}\n0000000000 65535 f \n` + Array.from({length: total - 1}, (_, k) => String(offs[k + 1]).padStart(10, "0") + " 00000 n \n").join(""));
+  put(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, {type: "application/pdf"});
 }
 async function showBoard(o, fileName){
   if (!o.groups.some(gr => gr.rows.length)) return toast("No results sent to shooters yet for this.");
@@ -4506,12 +4548,21 @@ async function showBoard(o, fileName){
   const c = await boardImage(o), blob = await new Promise(res => c.toBlob(res, "image/png")), url = URL.createObjectURL(blob), file = new File([blob], fileName, {type: "image/png"});
   const p = sheet(`<div class="row"><h2>Scoreboard</h2><span class="spacer"></span><button class="ghost" id="sbx">Close</button></div>
     <img src="${url}" alt="Scoreboard" style="width:100%;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.25)">
-    <div class="row"><button class="primary" id="sbShare" style="flex:1;min-height:52px;font-size:17px">Share on WhatsApp</button><a class="btn" id="sbSave" href="${url}" download="${esc(fileName)}" style="text-decoration:none">Save picture</a></div>
+    <div class="row"><button class="primary" id="sbShare" style="flex:1;min-height:52px;font-size:17px">Share picture</button><button id="sbPdf" style="flex:1;min-height:52px;font-size:17px">Share as PDF</button></div>
+    <div class="row"><a class="btn ghost" id="sbSave" href="${url}" download="${esc(fileName)}" style="text-decoration:none">Save picture</a></div>
     <p class="muted" style="margin:0;font-size:13px">Share opens your phone's share screen: choose WhatsApp, then the squad group. Only results already sent to shooters are on it.</p>`);
   p.querySelector("#sbx").onclick = () => { closeSheet(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
   p.querySelector("#sbShare").onclick = async () => {
     try { if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file], title: o.title, text: `${o.title} · ${o.sub}`}); return; } } catch(e){ if (e && e.name === "AbortError") return; }
     p.querySelector("#sbSave").click(); toast("Picture saved. Send it from WhatsApp: attach › Gallery.", 4500); };
+  let pdfFile = null;   // made once, the first time (sharing must follow the tap straight away on iPhone, so the PDF is prepared in advance)
+  const makePdf = async () => pdfFile ||= new File([await boardPdf(o)], fileName.replace(/\.png$/, ".pdf"), {type: "application/pdf"});
+  makePdf().catch(e => console.warn("pdf", e));
+  p.querySelector("#sbPdf").onclick = async () => {
+    const b = p.querySelector("#sbPdf"); if (!pdfFile) { b.disabled = true; b.textContent = "Making PDF…"; try { await makePdf(); } catch(e){ toast("Couldn't make the PDF"); } b.disabled = false; b.textContent = "Share as PDF"; return toast("PDF ready: tap Share as PDF again"); }
+    try { if (navigator.canShare && navigator.canShare({files: [pdfFile]})) { await navigator.share({files: [pdfFile], title: o.title}); return; } } catch(e){ if (e && e.name === "AbortError") return; }
+    const u = URL.createObjectURL(pdfFile), a = document.createElement("a"); a.href = u; a.download = pdfFile.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    toast("PDF saved. Send it from WhatsApp: attach › Document.", 4500); };
 }
 function relayBoard(rel){ const xs = rngReview.filter(x => x.rel === rel), rows = boardRows(xs); if (!xs.length) return;
   const j = xs[0].j, comp = j.comp || "", n = rows.length;
