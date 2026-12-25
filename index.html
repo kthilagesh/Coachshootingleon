@@ -416,6 +416,8 @@ function shEv(sh){
   const L = state.sessions.filter(s => s.shooterId === sh?.id && discKey(s) === "300-3p" && s.source?.kind !== "range" && !isDry(s));
   return L.filter(s => evOf(s) === "rapid").length > L.length / 2 ? "rapid" : "slow";
 }
+// kept out of the squad list, merit order, squad table and counts: the coach's own test profile (ID COACH01) and shooters the coach hid (records kept)
+const isTestSh = sh => normId(sh?.serviceNo) === "COACH01" || sh?.hidden === true;
 const GRP_ORDER = ["300-3p:slow", "300-3p:rapid", "300pr", "50-3p", "50pr", "10ar"];
 const grpKey = s => { if (discKey(s) !== "300-3p") return discKey(s); const e = shooterById(s.shooterId)?.event300; return "300-3p:" + (e === "slow" || e === "rapid" ? e : evOf(s)); };   // the coach's setting decides for all his 300m sessions
 const grpLabel = k => k === "300-3p:slow" ? "300m 3P · Slow event" : k === "300-3p:rapid" ? "300m 3P · Military Rapid event" : k === "none" ? "No sessions yet" : (DISC[k]?.name || k);
@@ -540,9 +542,10 @@ function renderSquad(){
   const v = $("#view");
   if (!state.ready){ v.innerHTML = `<div class="notice">${esc(state.err || "Loading records…")}</div>`; return; }
   const month = today().slice(0,7);
-  const thisMonth = state.sessions.filter(s => (s.date||"").startsWith(month)).length;
-  const photos = state.sessions.reduce((a,s)=>a+(s.photos?.length||0),0);
-  const shooters = [...state.shooters].sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+  const inSq = new Set([...state.shooters].filter(sh => MODE !== "coach" || !isTestSh(sh)).map(sh => sh.id)), sqSes = state.sessions.filter(s => inSq.has(s.shooterId));   // counts: squad only
+  const thisMonth = sqSes.filter(s => (s.date||"").startsWith(month)).length;
+  const photos = sqSes.reduce((a,s)=>a+(s.photos?.length||0),0);
+  const shooters = [...state.shooters].filter(sh => MODE !== "coach" || !isTestSh(sh)).sort((a,b)=>(a.name||"").localeCompare(b.name||""));   // RC Coach: test profile and hidden shooters are not part of the squad
   // app version each shooter last submitted from (sessions that came from the shooter app)
   const appOf = id => { const sub = state.sessions.filter(s => s.shooterId === id && s.syncedAt);
     if (!sub.length) return null; const l = sub.reduce((a,b) => (b.updatedAt||0) > (a.updatedAt||0) ? b : a); return {av: Number(l.av) || 0, at: l.updatedAt}; };
@@ -589,7 +592,7 @@ function renderSquad(){
       <div class="positions"><span class="pchip"><span class="dot" style="background:#f59e0b;color:#1f1300"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="6" r="2.2"/><path d="M8 8.5l1 6.5M9 15h5.5v7M9 15l-3.5 7h-2.5M8.5 10.5l5 0.5M3 11.5l19-1.6"/></svg></span>Kneeling</span><span class="pchip"><span class="dot" style="background:#3b82f6;color:#fff"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="13" r="2.2"/><path d="M7 15.2l10 2.6M17 17.8l5 1.2M17 17.8l4.5-0.6M6.5 12.5l4.5-1.5M1.5 11.8l15-3"/></svg></span>Prone</span><span class="pchip"><span class="dot" style="background:#ec4899;color:#fff"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="4" r="2.2"/><path d="M9 6.5v8.5M9 15l-2.5 7M9 15l2.5 7M9 8.5l5 1M3 8.8l19-1.6"/></svg></span>Standing</span></div>
     </div>`;
   const P_ADD = `<div class="row"><span class="spacer"></span><button id="addShooter">+ Shooter</button></div>`, P_STRIP = `<div class="strip">
-      <div><div class="label">Shooters</div><div class="v">${state.shooters.length}</div></div>
+      <div><div class="label">Shooters</div><div class="v">${shooters.length}</div></div>
       <div><div class="label">Sessions this month</div><div class="v">${thisMonth}</div></div>
       <div><div class="label">Target photos</div><div class="v">${photos}</div></div>
     </div>`;
@@ -613,7 +616,7 @@ function renderSquad(){
     const st = coachStatus(shooters, appStats), sqt = ["squad","analysis","setup"].includes(sqTab) ? sqTab : "squad";
     const tabs = `<div class="seg sqtabs" role="tablist">${[["squad","Squad"],["analysis","Analysis"],["setup","Setup"]].map(([k,t]) => `<button type="button" role="tab" data-sqtab="${k}" aria-selected="${sqt === k}" aria-pressed="${sqt === k}">${t}${k === "setup" && st.warn ? ' <span class="tdot" aria-label="needs attention">●</span>' : ""}</button>`).join("")}</div>`;
     const body = sqt === "analysis" ? (squadAnalysis(shooters) || `<div class="card"><p class="muted" style="margin:0">The squad table and training load appear here once shooters have scored sessions.</p></div>`)
-      : sqt === "setup" ? foldCard("sync", syncCard(), !lsGet(SYNC_KEY)) + foldCard("range", rangeCard(), st.rangeAct) + foldCard("backup", cloudCard(), st.backupAct) + appCard(shooters, appStats, appOf) + P_INST + P_MORE
+      : sqt === "setup" ? foldCard("sync", syncCard(), !lsGet(SYNC_KEY)) + foldCard("range", rangeCard(), st.rangeAct) + foldCard("backup", cloudCard(), st.backupAct) + appCard(shooters, appStats, appOf) + testCard() + P_INST + P_MORE
       : P_HERO + P_ADD + P_STRIP + P_LIST + P_QUICK;
     v.innerHTML = whatsNewCard() + st.html + tabs + body;
     v.querySelectorAll("[data-sqtab]").forEach(b => b.onclick = () => { sqTab = b.dataset.sqtab; lsSet("rc-sq-tab", sqTab); route(); window.scrollTo(0, 0); });
@@ -656,7 +659,7 @@ function renderShooter(id){
 
   const head = `${MODE === "coach" ? `<div class="row"><button class="ghost" id="back">← Squad</button></div>` : ""}
     <div class="row" style="align-items:flex-end">
-      <div style="min-width:0;flex:1"><div class="label">${sh.serviceNo ? "ID " + esc(sh.serviceNo) : "Shooter"}${MODE === "coach" && sh.fromShooter ? " · from shooter app" : ""}</div><h1>${esc(shooterLabel(sh))}</h1>
+      <div style="min-width:0;flex:1"><div class="label">${sh.serviceNo ? "ID " + esc(sh.serviceNo) : "Shooter"}${MODE === "coach" && sh.fromShooter ? " · from shooter app" : ""}${MODE === "coach" && isTestSh(sh) ? ` · <b style="color:var(--warn)">Hidden from squad</b>` : ""}</div><h1>${esc(shooterLabel(sh))}</h1>
         <div class="muted" style="font-size:13px">${esc(rifleLine(sh))}</div></div>
       ${MODE === "coach" || tab === "me" ? `<button id="editSh">Edit</button>` : ""}
     </div>`;
@@ -860,7 +863,7 @@ function coachTrend(sh, scored, PL){
   const kind = trKind(scored), per = lsGet("rc-tr-per") || "15";   // no Slow/Rapid filter: the shooter's event is set in his details
   const kinds = [...new Set(scored.map(s => s.kind || "Practice"))];
   const dk = scored[0] ? discKey(scored[0]) : null;
-  const others = MODE === "coach" ? state.shooters.filter(o => o.id !== sh.id && sessionsFor(o.id).some(s => discKey(s) === dk && !noScore(s))).sort((a,b) => (a.name||"").localeCompare(b.name||"")) : [];
+  const others = MODE === "coach" ? state.shooters.filter(o => o.id !== sh.id && !isTestSh(o) && sessionsFor(o.id).some(s => discKey(s) === dk && !noScore(s))).sort((a,b) => (a.name||"").localeCompare(b.name||"")) : [];
   if (trCmp && !others.some(o => o.id === trCmp)) trCmp = "";
   const cmpSh = trCmp ? state.shooters.find(o => o.id === trCmp) : null;
   const mine = trFilter(scored, kind);
@@ -957,7 +960,9 @@ function openShooterForm(sh){
       ${MODE === "coach" ? `<div class="field full"><label for="f-ev">300m 3P event</label><select id="f-ev">
         <option value="" ${sh?.event300 ? "" : "selected"}>Work it out from his sessions${sh ? ` (now: ${shEv(sh) === "rapid" ? "Military Rapid" : "Slow"})` : ""}</option>
         <option value="slow" ${sh?.event300 === "slow" ? "selected" : ""}>Slow event</option><option value="rapid" ${sh?.event300 === "rapid" ? "selected" : ""}>Military Rapid event</option></select>
-        <span class="muted" style="font-size:13px">Range results for him are filed under this event.</span></div>` : ""}
+        <span class="muted" style="font-size:13px">Range results for him are filed under this event.</span></div>
+      <div class="field full"><label for="f-hide">Show in squad</label><select id="f-hide"><option value="" ${sh?.hidden ? "" : "selected"}>Yes</option><option value="1" ${sh?.hidden ? "selected" : ""}>No, hide (records kept)</option></select>
+        <span class="muted" style="font-size:13px">Hidden shooters are left out of the squad list, merit order and squad table. Find them under Setup › Hidden from squad.</span></div>` : ""}
       <details class="more full" open><summary>Rifle, sight, goals, notes</summary><div class="fields">
       <div class="field full"><label for="f-rifle">Rifle & ammunition</label><input id="f-rifle" placeholder="e.g. Grünig 300 · .308 Win, Lapua 185gr" value="${esc(sh?.rifle)}"></div>
       <div class="field"><label for="f-clickmm">Sight click moves the hit (mm)</label><input id="f-clickmm" inputmode="decimal" placeholder="e.g. 2" value="${esc(sh?.clickMm ?? "")}"></div>
@@ -986,6 +991,7 @@ function openShooterForm(sh){
     data.fromShooter = !!sh?.fromShooter;
     data.approved = true;
     data.event300 = MODE === "coach" ? ($("#f-ev")?.value || null) : (sh?.event300 ?? null);
+    data.hidden = MODE === "coach" ? $("#f-hide")?.value === "1" || undefined : sh?.hidden;
     const id = sh?.id || uid();
     try { await state.db.collection("shooters").doc(id).set(data); closeSheet(); toast(sh ? "Shooter saved" : "Shooter added"); if (!sh) location.hash = "shooter-"+id; alignRangeEvents(); }
     catch(err){ toast("Couldn't save: " + (err.message||err.code||"check your access")); }
@@ -2480,7 +2486,7 @@ async function quickPlot(shooterId){
   const pick = shooterId || (h.startsWith("shooter-") ? h.slice(8) : null) || (state.shooters.length === 1 ? state.shooters[0].id : null);
   if (!pick){
     const p = sheet(`<div class="row"><h2>Who is shooting?</h2><span class="spacer"></span><button class="ghost" id="qx">Close</button></div>
-      <div class="list">${[...state.shooters].sort((a,b)=>(a.name||"").localeCompare(b.name||"")).map(sh => `<button class="item" data-q="${esc(sh.id)}"><span class="name">${esc(shooterLabel(sh))}</span><span class="sub">${sh.serviceNo ? "ID " + esc(sh.serviceNo) : ""}</span></button>`).join("")}</div>`);
+      <div class="list">${[...state.shooters].sort((a,b)=>(MODE === "coach" ? isTestSh(a) - isTestSh(b) : 0) || (a.name||"").localeCompare(b.name||"")).map(sh => `<button class="item" data-q="${esc(sh.id)}"><span class="name">${esc(shooterLabel(sh))}${MODE === "coach" && isTestSh(sh) ? ` <span class="muted" style="font-size:13px;font-weight:400">· hidden</span>` : ""}</span><span class="sub">${sh.serviceNo ? "ID " + esc(sh.serviceNo) : ""}</span></button>`).join("")}</div>`);
     p.querySelector("#qx").onclick = closeSheet;
     p.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { closeSheet(); quickPlot(b.dataset.q); });
     return;
@@ -3125,7 +3131,7 @@ function openLogFlow(shooterId){
     if (state.shooters.length === 1) shooterId = state.shooters[0].id;
     else {
       const p = sheet(`<div class="row"><h2>Who is shooting?</h2><span class="spacer"></span><button class="ghost" id="qx">Close</button></div>
-        <div class="list">${[...state.shooters].sort((a,b)=>(a.name||"").localeCompare(b.name||"")).map(sh => `<button class="item" data-q="${esc(sh.id)}"><span class="name">${esc(shooterLabel(sh))}</span><span class="sub">${sh.serviceNo ? "ID " + esc(sh.serviceNo) : ""}</span></button>`).join("")}</div>`);
+        <div class="list">${[...state.shooters].sort((a,b)=>(MODE === "coach" ? isTestSh(a) - isTestSh(b) : 0) || (a.name||"").localeCompare(b.name||"")).map(sh => `<button class="item" data-q="${esc(sh.id)}"><span class="name">${esc(shooterLabel(sh))}${MODE === "coach" && isTestSh(sh) ? ` <span class="muted" style="font-size:13px;font-weight:400">· hidden</span>` : ""}</span><span class="sub">${sh.serviceNo ? "ID " + esc(sh.serviceNo) : ""}</span></button>`).join("")}</div>`);
       p.querySelector("#qx").onclick = closeSheet;
       p.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { $("#sheetRoot").innerHTML = ""; openLogFlow(b.dataset.q); });
       return;
@@ -4482,7 +4488,7 @@ function coachStatus(shooters, appStats){
   const t = Number(lsGet(SYNC_LAST)) || 0;
   chips.push(!key ? {k: "sync", warn: 1, t: "Add your Tally key"} : t ? {k: "sync", ok: 1, t: "✓ Synced " + stTime(t)} : {k: "sync", warn: 1, t: "Not synced yet"});
   const a = fbA(), open = rngReview.filter(x => x.st === "check").length;
-  let cant = 0; if (a) { const shs = rvShooters(); cant = state.shooters.filter(sh => sh.approved !== false && !shs.includes(sh)).length; }
+  let cant = 0; if (a) { const shs = rvShooters(); cant = state.shooters.filter(sh => sh.approved !== false && !isTestSh(sh) && !shs.includes(sh)).length; }
   let rangeAct = false;
   if (!a && !key) rangeAct = true;   // covered by the Tally key chip
   else if (!a && rngSwitch) { chips.push({k: "range", warn: 1, t: "Range: one-time switch"}); rangeAct = true; }
@@ -4498,6 +4504,12 @@ function coachStatus(shooters, appStats){
   if (shooters.length) chips.push(appStats.old ? {k: "app", warn: 1, t: `${appStats.old} on an old app`} : appStats.up ? {k: "app", ok: 1, t: `✓ ${appStats.up} on the latest app`} : {k: "app", t: "No app submissions yet"});
   const html = `<div class="stline" aria-label="Status">${chips.map(c => `<button type="button" class="stchip${c.warn ? " warn" : c.ok ? " ok" : ""}" data-stgo="${c.k}">${esc(c.t)}</button>`).join("")}</div>`;
   return {html, warn: chips.some(c => c.warn), rangeAct, backupAct};
+}
+function testCard(){
+  const L = state.shooters.filter(isTestSh).sort((a, b) => (a.name || "").localeCompare(b.name || "")); if (!L.length) return "";
+  return foldCard("hidden", `<div class="card" style="gap:8px"><div class="row"><h2>Hidden from squad</h2><span class="spacer"></span><span class="label">${L.length} shooter${L.length === 1 ? "" : "s"}</span></div>
+    <p class="muted" style="margin:0;font-size:14px">Left out of the squad list, merit order and squad table; their records are kept. To bring one back: Open › Edit › Show in squad: Yes.</p>
+    ${L.map(t => `<div class="row" style="gap:8px"><span style="flex:1;min-width:0">${esc(t.name || "?")} <span class="muted" style="font-size:13px">· ID ${esc(t.serviceNo || "–")}${normId(t.serviceNo) === "COACH01" ? " · your test profile" : ""}</span></span><button type="button" data-go="${esc(t.id)}">Open</button></div>`).join("")}</div>`, false);
 }
 function appCard(shooters, appStats, appOf){
   if (!shooters.length) return "";
