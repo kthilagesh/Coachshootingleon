@@ -4436,6 +4436,38 @@ function wireReview(){
 /* RC Coach: shooters approved on the Approvals page join the squad at once (before their first session),
    so their range results can reach them. Matched by Shooter ID, so a later session from them files under the same shooter */
 let apprBusy = false;
+/* RC Coach: one shooter per Shooter ID. The iPad and the iPhone each made their own record for the same shooter before the backup joined them;
+   join such records: one record kept (the oldest, the same choice on both devices), his sessions moved to it, the newest edits win. */
+let shMergeBusy = false;
+async function mergeDupShooters(){
+  if (MODE !== "coach" || !state.ready || shMergeBusy) return 0;
+  const groups = new Map();
+  for (const sh of state.shooters) { const k = normId(sh.serviceNo); if (!k) continue; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(sh); }
+  const dups = [...groups.values()].filter(L => L.length > 1); if (!dups.length) return 0;
+  shMergeBusy = true; let n = 0;
+  try {
+    for (const L of dups) {
+      const keep = [...L].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || (a.id < b.id ? -1 : 1))[0];
+      const byNew = [...L].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)), newest = byNew[0];
+      const data = {};
+      for (const k of new Set(L.flatMap(x => Object.keys(x)))) {
+        if (k === "id") continue;
+        if (k === "hidden" || k === "event300") { if (newest[k] !== undefined) data[k] = newest[k]; continue; }   // the newest edit decides (an un-hidden shooter has no flag)
+        const src = byNew.find(x => x[k] !== undefined && x[k] !== null && x[k] !== ""); if (src) data[k] = src[k];
+      }
+      data.createdAt = Math.min(...L.map(x => x.createdAt || Date.now())); data.updatedAt = Date.now();
+      const others = L.filter(x => x.id !== keep.id);
+      for (const s of state.sessions.filter(s => others.some(o => o.id === s.shooterId)))
+        await state.db.collection("sessions").doc(s.id).update({shooterId: keep.id, updatedAt: Math.max(Date.now(), (s.updatedAt || 0) + 1)});
+      await state.db.collection("shooters").doc(keep.id).set(data);
+      for (const o of others) await state.db.collection("shooters").doc(o.id).delete();
+      n += others.length;
+    }
+  } catch(e){ console.warn("merge shooters", e); }
+  finally { shMergeBusy = false; }
+  if (n) { try { publishRanks(); } catch(e){} }
+  return n;
+}
 async function syncApproved(){
   if (MODE !== "coach" || apprBusy) return 0;
   if (!state.ready) { setTimeout(syncApproved, 500); return 0; }
@@ -4574,6 +4606,7 @@ async function cloudSyncOnce(show){
       clOutSet(o); if (approvedState().list.length) lsSet("rc-approved-at", String(Math.max(Number(lsGet("rc-approved-at")) || 0, 1)));
       lsSet(CL_INIT, "1");
     } else await cloudPull(tok, false);
+    if (await mergeDupShooters()) await new Promise(res => setTimeout(res, 300));
     const n = await cloudPush(tok);
     lsSet(CL_INFO, JSON.stringify({at: Date.now(), n: cache.shooters.size + cache.sessions.size, p: blobUrls.size}));
     if (show) toast(n ? `Backed up (${n} change${n === 1 ? "" : "s"})` : "Backed up · everything is up to date");
@@ -4722,7 +4755,7 @@ route();
   state.ready = true; route(); checkFbHash();
   if (MODE === "coach") { window.addEventListener("online", () => syncFromTally(false)); setTimeout(() => syncFromTally(false), 1500); setTimeout(() => autoReadAll(), 4000); }
   if (MODE === "coach") setTimeout(() => alignRangeEvents(), 6000);
-  if (MODE === "coach") { syncApproved(); document.addEventListener("visibilitychange", () => { if (!document.hidden) { syncApproved(); cloudSync(false); } });
+  if (MODE === "coach") { setTimeout(mergeDupShooters, 1200); syncApproved(); document.addEventListener("visibilitychange", () => { if (!document.hidden) { syncApproved(); cloudSync(false); } });
     setTimeout(() => cloudSync(false), 3500); window.addEventListener("online", () => cloudSync(false)); }
   const rngGo = () => MODE === "coach" ? fetchRangeCoach(false) : fetchRangeShooter(false);
   setTimeout(rngGo, MODE === "coach" ? 2500 : 1500); window.addEventListener("online", rngGo);
