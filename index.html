@@ -237,7 +237,7 @@ table.sq th button.sqh.sqh{position:relative;display:inline-block}
 .stchip{font-size:13px;padding:6px 10px;min-height:34px;position:relative;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-weight:500}
 .stchip.ok{color:var(--good);border-color:color-mix(in srgb,var(--good) 35%,var(--line))}
 .stchip.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,var(--line));background:color-mix(in srgb,var(--warn) 8%,var(--surface));font-weight:600}
-.sqtabs{display:flex;width:100%;margin:0 0 14px}.sqtabs button{flex:1;padding:10px 6px;font-weight:600}.sqtabs .tdot{color:var(--warn);font-size:11px;vertical-align:2px}
+.sqtabs{display:flex;width:100%;margin:0 0 14px}.ancats{display:flex;width:100%;margin:0 0 12px}.ancats button{flex:1;padding:9px 4px;font-size:14px}.sqtabs button{flex:1;padding:10px 6px;font-weight:600}.sqtabs .tdot{color:var(--warn);font-size:11px;vertical-align:2px}
 details.card.fold{display:block;padding:0}
 details.card.fold>summary{list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:14px 16px;cursor:pointer;min-height:52px}
 details.card.fold>summary::-webkit-details-marker{display:none}
@@ -2992,50 +2992,86 @@ function coachAnalysis(ss){
 }
 
 // 7 + 8. squad table and training load (Squad screen)
+/* ---- coach Analysis tab: three categories (Live prac, Grouping prac, Matches), each per event; training load below for all sessions ---- */
+let anCat = null;   // read from storage when the Analysis tab first opens
+const AN_CATS = [["live", "Live prac"], ["group", "Grouping prac"], ["match", "Matches"]];
+const isLiveS = s => (s.kind || "Practice") === "Practice" && !noScore(s) && calc(s).avg !== null;
+const isRMatchS = s => s.source?.kind === "range" && s.kind === "Match" && !noScore(s) && calc(s).avg !== null;   // Range Manager matches only (as the merit list)
 function squadAnalysis(shooters){
   if (MODE !== "coach" || !shooters.length) return "";
-  const counts = {}; for (const s of state.sessions) if (!isDry(s)) counts[grpKey(s)] = (counts[grpKey(s)] || 0) + 1;
-  const discs = Object.keys(counts).sort((a,b) => grpRank(a) - grpRank(b) || counts[b] - counts[a]); if (!discs.length) return "";
-  let dk = lsGet("rc-sq-disc"); if (dk === "300-3p") dk = "300-3p:slow"; if (!discs.includes(dk)) dk = discs[0];
-  const tgt = Number(lsGet("rc-sq-target-" + dk) ?? (dk === "300-3p:slow" ? lsGet("rc-sq-target-300-3p") : null)) || null, now = Date.now(), day = 864e5;
-  const inEv = sh => shGroup(sh) === dk || sessionsFor(sh.id).some(s => grpKey(s) === dk && !noScore(s));   // the table lists only this event's shooters; training load keeps everyone
-  const ago = s => (now - new Date((s.date || "") + "T12:00:00").getTime()) / day;
-  const rows = shooters.map(sh => {
-    const ss = sessionsFor(sh.id).filter(s => grpKey(s) === dk && !noScore(s)), cs = ss.map(s => ({s, c: calc(s)})).filter(x => x.c.avg !== null);
-    const mean = l => { const t = l.reduce((a,x)=>a+x.c.total,0), n = l.reduce((a,x)=>a+x.c.shots,0); return n ? t/n : null; };
-    const recent = mean(cs.slice(0, 3)), best = cs.length ? Math.max(...cs.map(x => x.c.avg)) : null;
-    const a1 = mean(cs.filter(x => ago(x.s) <= 28)), a0 = mean(cs.filter(x => ago(x.s) > 28 && ago(x.s) <= 56)), chg = a1 !== null && a0 !== null ? a1 - a0 : null;
-    const l5 = cs.slice(0, 5).map(x => x.c.avg), sd = l5.length >= 2 ? Math.sqrt(l5.reduce((a,b)=>a+(b - l5.reduce((p,q)=>p+q,0)/l5.length)**2,0)/l5.length) : null;
-    const all = sessionsFor(sh.id), w = all.filter(s => ago(s) <= 7), m4 = all.filter(s => ago(s) <= 28);
+  if (anCat === null) anCat = lsGet("rc-an-cat") || "live";
+  const cat = AN_CATS.some(([k]) => k === anCat) ? anCat : "live";
+  const now = Date.now(), day = 864e5, ago = s => (now - new Date((s.date || "") + "T12:00:00").getTime()) / day;
+  const ids = new Set(shooters.map(sh => sh.id));
+  const inCat = cat === "live" ? isLiveS : cat === "group" ? isGroup : isRMatchS;
+  const tabs = `<div class="seg ancats" role="tablist">${AN_CATS.map(([k, t]) => `<button type="button" role="tab" data-ancat="${k}" aria-selected="${cat === k}" aria-pressed="${cat === k}">${t}</button>`).join("")}</div>`;
+  // training load: all sessions, as before
+  const loadRows = shooters.map(sh => { const all = sessionsFor(sh.id), w = all.filter(s => ago(s) <= 7), m4 = all.filter(s => ago(s) <= 28);
     const shotsOf = l => l.reduce((a,s) => a + calc(s).shots + callsOf(s).length + (s.plots||[]).filter(pl => pl.s < 0).reduce((t,pl) => t + (pl.sh||[]).length, 0), 0);
-    const lastD = all[0]?.date || null, idle = lastD ? Math.floor(ago(all[0])) : null;
-    return {sh, recent, best, chg, sd, n: cs.length, w: w.length, wShots: shotsOf(w), m4: m4.length, m4Shots: shotsOf(m4), lastD, idle};
-  });
-  // sort by a tapped column (default: recent, best first); shooters with no figure stay at the bottom
-  let [sk, sdir] = (lsGet("rc-sq-sort") || "recent:-1").split(":"); sdir = Number(sdir) || -1;
-  const SQK = {name: r => (r.sh.name || "").toLowerCase(), recent: r => r.recent, best: r => r.best, chg: r => r.chg, sd: r => r.sd};
-  if (!SQK[sk]) sk = "recent";
-  const evRows = rows.filter(r => inEv(r.sh));
-  const has = evRows.filter(r => SQK[sk](r) !== null), none = evRows.filter(r => SQK[sk](r) === null);
-  has.sort((a,b) => { const p = SQK[sk](a), q = SQK[sk](b); const d = sk === "name" ? p.localeCompare(q) : p - q; return d * sdir || (b.recent ?? -1) - (a.recent ?? -1); });
-  none.sort((a,b) => (a.sh.name || "").localeCompare(b.sh.name || ""));
-  const ranked = has.concat(none);
-  const sqh = (k, t, first) => `<button type="button" class="sqh" data-sqs="${k}" data-first="${first}" aria-label="Sort by ${t}">${t}${sk === k ? (sdir > 0 ? " ▲" : " ▼") : ""}</button>`;
-  const f2 = v => v === null ? "–" : v.toFixed(2);
-  const table = `<div class="tablewrap"><table class="anat sq rk"><thead><tr><th>#</th><th>${sqh("name","Shooter",1)}</th><th>${sqh("recent","Recent",-1)}</th><th>${sqh("best","Best",-1)}</th><th>${sqh("chg","4 wk",-1)}</th><th>${sqh("sd","Steady",1)}</th>${tgt ? "<th>Target</th>" : ""}</tr></thead><tbody>${ranked.map((r,i) => `<tr><td class="num">${SQK[sk](r) === null || sk === "name" ? "" : i+1}</td><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td><td class="num"><b>${f2(r.recent)}</b></td><td class="num">${f2(r.best)}</td>
-      <td class="num ${r.chg === null ? "" : r.chg >= 0 ? "okt" : "warnt"}">${r.chg === null ? "–" : (r.chg >= 0 ? "+" : "") + r.chg.toFixed(2)}</td><td class="num">${r.sd === null ? "–" : "±" + r.sd.toFixed(2)}</td>${tgt ? `<td>${r.recent === null ? "" : r.recent >= tgt ? `<span class="okt">✓</span>` : `<span class="warnt">${(tgt - r.recent).toFixed(2)} short</span>`}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
-  const load = `<div class="tablewrap"><table class="anat sq"><thead><tr><th>Shooter</th><th>7 days</th><th>28 days</th><th>Last</th></tr></thead><tbody>${rows.slice().sort((a,b) => (b.m4Shots - a.m4Shots)).map(r => `<tr><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td>
+    const lastD = all[0]?.date || null; return {sh, w: w.length, wShots: shotsOf(w), m4: m4.length, m4Shots: shotsOf(m4), lastD, idle: lastD ? Math.floor(ago(all[0])) : null}; });
+  const load = `<div class="tablewrap"><table class="anat sq"><thead><tr><th>Shooter</th><th>7 days</th><th>28 days</th><th>Last</th></tr></thead><tbody>${loadRows.slice().sort((a,b) => (b.m4Shots - a.m4Shots)).map(r => `<tr><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td>
       <td class="num">${r.w} / ${r.wShots}</td><td class="num">${r.m4} / ${r.m4Shots}</td><td class="num ${r.idle === null || r.idle >= 14 ? "warnt" : r.idle >= 7 ? "amber" : ""}">${r.lastD ? esc(dShort(r.lastD)) + (r.idle >= 7 ? `<br><small>${r.idle} days</small>` : "") : "never"}</td></tr>`).join("")}</tbody></table></div>`;
-  const idle7 = rows.filter(r => r.idle === null || r.idle >= 7).length;
-  return anaCard("Squad table", "average per shot", `<div class="row" style="flex-wrap:wrap;gap:8px"><select id="sqDisc" aria-label="Event">${discs.map(d => `<option value="${esc(d)}" ${d === dk ? "selected" : ""}>${esc(grpShort(d))}</option>`).join("")}</select>
-      <label class="muted" style="font-size:13px;display:flex;align-items:center;gap:6px">Target <input id="sqTgt" inputmode="decimal" placeholder="e.g. 9.0" value="${tgt ?? ""}" style="width:80px"></label></div>${table}
-      <p class="anan">Recent = last 3 sessions. 4 wk = last 4 weeks against the 4 weeks before. Steady = spread of the last 5 session averages (lower is steadier). Grouping prac sessions left out.</p>`) +
-    anaCard("Training load", idle7 ? `${idle7} not shot in 7 days` : "all active", `${load}<p class="anan">Sessions / shots fired, sighters and dry-practice calls included. Amber = 7 days or more without a session, red = 14 or more.</p>`);
+  const idle7 = loadRows.filter(r => r.idle === null || r.idle >= 7).length;
+  const loadCard = anaCard("Training load", idle7 ? `${idle7} not shot in 7 days` : "all active", `${load}<p class="anan">All sessions. Sessions / shots fired, sighters and dry-practice calls included. Amber = 7 days or more without a session, red = 14 or more.</p>`);
+  const TITLE = {live: ["Live prac", "average per shot"], group: ["Grouping prac", "group size · smaller is better"], match: ["Matches", "Range Manager results · out of 600"]}[cat];
+  const counts = {}; for (const s of state.sessions) if (ids.has(s.shooterId) && inCat(s)) counts[grpKey(s)] = (counts[grpKey(s)] || 0) + 1;
+  const discs = Object.keys(counts).sort((a,b) => grpRank(a) - grpRank(b) || counts[b] - counts[a]);
+  if (!discs.length) return tabs + anaCard(TITLE[0], "", `<p class="muted" style="margin:0">${cat === "live" ? "No live practice sessions with scores yet." : cat === "group" ? "No grouping practice sessions yet." : "No Range Manager match results yet."}</p>`) + loadCard;
+  let dk = lsGet("rc-sq-disc"); if (dk === "300-3p") dk = "300-3p:slow"; if (!discs.includes(dk)) dk = discs[0];
+  const evSh = shooters.filter(sh => shGroup(sh) === dk || sessionsFor(sh.id).some(s => grpKey(s) === dk && inCat(s)));
+  const mine = sh => sessionsFor(sh.id).filter(s => grpKey(s) === dk && inCat(s));   // newest first
+  const mean = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
+  const sdv = l => l.length >= 2 ? Math.sqrt(mean(l.map(v => (v - mean(l)) ** 2))) : null;
+  const f2 = v => v === null ? "–" : v.toFixed(2), f1 = v => v === null ? "–" : v.toFixed(1);
+  let cols, rows, extra = "", note = "", sortKey = "rc-sq-sort" + (cat === "live" ? "" : "-" + cat), defSort = cat === "match" ? "best:-1" : "recent:" + (cat === "group" ? 1 : -1);
+  if (cat === "live") {
+    const tgt = Number(lsGet("rc-sq-target-" + dk) ?? (dk === "300-3p:slow" ? lsGet("rc-sq-target-300-3p") : null)) || null;
+    rows = evSh.map(sh => { const cs = mine(sh).map(s => ({s, c: calc(s)}));
+      const avg = l => { const t = l.reduce((a,x)=>a+x.c.total,0), n = l.reduce((a,x)=>a+x.c.shots,0); return n ? t/n : null; };
+      const a1 = avg(cs.filter(x => ago(x.s) <= 28)), a0 = avg(cs.filter(x => ago(x.s) > 28 && ago(x.s) <= 56));
+      return {sh, recent: avg(cs.slice(0, 3)), best: cs.length ? Math.max(...cs.map(x => x.c.avg)) : null, chg: a1 !== null && a0 !== null ? a1 - a0 : null, sd: sdv(cs.slice(0, 5).map(x => x.c.avg)), n4: cs.filter(x => ago(x.s) <= 28).length}; });
+    cols = [["recent", "Recent", -1, r => `<b>${f2(r.recent)}</b>`], ["best", "Best", -1, r => f2(r.best)],
+      ["chg", "4 wk", -1, r => r.chg === null ? "–" : `<span class="${r.chg >= 0 ? "okt" : "warnt"}">${(r.chg >= 0 ? "+" : "") + r.chg.toFixed(2)}</span>`],
+      ["sd", "Steady", 1, r => r.sd === null ? "–" : "±" + r.sd.toFixed(2)], ["n4", "Sessions", -1, r => String(r.n4)]];
+    if (tgt) cols.push(["tgt", "Target", 0, r => r.recent === null ? "" : r.recent >= tgt ? `<span class="okt">✓</span>` : `<span class="warnt">${(tgt - r.recent).toFixed(2)} short</span>`]);
+    extra = `<label class="muted" style="font-size:13px;display:flex;align-items:center;gap:6px">Target <input id="sqTgt" inputmode="decimal" placeholder="e.g. 9.0" value="${tgt ?? ""}" style="width:80px"></label>`;
+    note = "Live prac sessions only. Recent = last 3 sessions. 4 wk = last 4 weeks against the 4 weeks before. Steady = spread of the last 5 session averages (lower is steadier). Sessions = in the last 4 weeks.";
+  } else if (cat === "group") {
+    const PL = [["K","Kneeling"],["P","Prone"],["S","Standing"]];
+    let gp = lsGet("rc-an-gpos") || "all"; if (!["all","K","P","S"].includes(gp)) gp = "all";
+    rows = evSh.map(sh => { const vals = []; for (const s of mine(sh)) for (const k of (gp === "all" ? ["K","P","S"] : [gp])) { const v = Number(s.group?.[k]); if (v > 0) vals.push({v, s}); }
+      const a1 = mean(vals.filter(x => ago(x.s) <= 28).map(x => x.v)), a0 = mean(vals.filter(x => ago(x.s) > 28 && ago(x.s) <= 56).map(x => x.v));
+      return {sh, recent: mean(vals.slice(0, 3).map(x => x.v)), best: vals.length ? Math.min(...vals.map(x => x.v)) : null, chg: a1 !== null && a0 !== null ? a1 - a0 : null, n: vals.length}; });
+    cols = [["recent", "Recent", 1, r => `<b>${f1(r.recent)}</b>`], ["best", "Best", 1, r => f1(r.best)],
+      ["chg", "4 wk", 1, r => r.chg === null ? "–" : `<span class="${r.chg <= 0 ? "okt" : "warnt"}">${(r.chg > 0 ? "+" : "") + r.chg.toFixed(1)}</span>`], ["n", "Groups", -1, r => String(r.n)]];
+    extra = `<div class="seg" id="anGpos">${[["all","All"], ...PL].map(([k, t]) => `<button type="button" data-gp="${k}" aria-pressed="${gp === k}">${t}</button>`).join("")}</div>`;
+    note = "Grouping prac sessions only. Group size in cm, inner edge to inner edge of the two farthest holes; smaller is better. Recent = average of the last 3 groups. 4 wk = last 4 weeks against the 4 weeks before (minus = tighter). Groups = groups measured.";
+  } else {
+    rows = evSh.map(sh => { const L = mine(sh).map(s => ({s, c: calc(s)})), tot = L.map(x => x.c.total);
+      const b = L.slice().sort((x, y) => y.c.total - x.c.total || (y.c.x || 0) - (x.c.x || 0))[0];
+      return {sh, best: b ? b.c.total : null, bestD: b?.s.date, last: L[0] ? L[0].c.total : null, lastD: L[0]?.s.date, avg3: mean(tot.slice(0, 3)), n: L.length, sd: sdv(tot.slice(0, 5)), max: b?.c.max}; });
+    const d = v => v ? `<br><small class="muted">${esc(dMon(v))}</small>` : "";
+    cols = [["best", "Best", -1, r => r.best === null ? "–" : `<b>${fmtNum(r.best)}</b>${d(r.bestD)}`], ["last", "Last", -1, r => r.last === null ? "–" : fmtNum(r.last) + d(r.lastD)],
+      ["avg3", "Avg 3", -1, r => r.avg3 === null ? "–" : r.avg3.toFixed(1)], ["n", "Matches", -1, r => String(r.n)], ["sd", "Steady", 1, r => r.sd === null ? "–" : "±" + r.sd.toFixed(1)]];
+    note = "Match results uploaded by the Range Manager only (relays set to Training or Selection left out). Best = highest total, as the merit list. Avg 3 = average of the last 3 matches. Steady = spread of the last 5 totals in points (lower is steadier).";
+  }
+  let [sk, sdir] = (lsGet(sortKey) || defSort).split(":"); sdir = Number(sdir) || -1;
+  const val = (r, k) => k === "name" ? (r.sh.name || "").toLowerCase() : r[k] ?? null;
+  if (sk !== "name" && !cols.some(c => c[0] === sk && c[2])) [sk, sdir] = defSort.split(":").map((x, i) => i ? Number(x) : x);
+  const has = rows.filter(r => val(r, sk) !== null), none = rows.filter(r => val(r, sk) === null);
+  has.sort((a, b) => { const p = val(a, sk), q = val(b, sk); return (sk === "name" ? p.localeCompare(q) : p - q) * sdir || (a.sh.name || "").localeCompare(b.sh.name || ""); });
+  none.sort((a, b) => (a.sh.name || "").localeCompare(b.sh.name || ""));
+  const ranked = has.concat(none);
+  const sqh = (k, t, first) => `<button type="button" class="sqh" data-sqs="${k}" data-first="${first}" data-skey="${sortKey}" data-sdef="${defSort}" aria-label="Sort by ${t}">${t}${sk === k ? (sdir > 0 ? " ▲" : " ▼") : ""}</button>`;
+  const table = `<div class="tablewrap"><table class="anat sq rk"><thead><tr><th>#</th><th>${sqh("name", "Shooter", 1)}</th>${cols.map(c => `<th>${c[2] ? sqh(c[0], c[1], c[2]) : c[1]}</th>`).join("")}</tr></thead><tbody>${ranked.map((r, i) => `<tr><td class="num">${val(r, sk) === null || sk === "name" ? "" : i + 1}</td><td><button class="linkbtn" data-go="${esc(r.sh.id)}">${esc(r.sh.name || "?")}</button></td>${cols.map(c => `<td class="num">${c[3](r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  return tabs + anaCard(TITLE[0], TITLE[1], `<div class="row" style="flex-wrap:wrap;gap:8px"><select id="sqDisc" aria-label="Event">${discs.map(x => `<option value="${esc(x)}" ${x === dk ? "selected" : ""}>${esc(grpShort(x))}</option>`).join("")}</select>${extra}</div>${table}<p class="anan">${note}</p>`) + loadCard;
 }
 function wireSquadAnalysis(v){
+  v.querySelectorAll("[data-ancat]").forEach(b => b.onclick = () => { anCat = b.dataset.ancat; lsSet("rc-an-cat", anCat); route(); });
+  v.querySelectorAll("#anGpos [data-gp]").forEach(b => b.onclick = () => { lsSet("rc-an-gpos", b.dataset.gp); route(); });
   const d = v.querySelector("#sqDisc"); if (d) d.onchange = () => { lsSet("rc-sq-disc", d.value); route(); };
-  v.querySelectorAll("[data-sqs]").forEach(b => b.onclick = () => { const [k, dir] = (lsGet("rc-sq-sort") || "recent:-1").split(":");
-    lsSet("rc-sq-sort", b.dataset.sqs + ":" + (k === b.dataset.sqs ? -Number(dir) : Number(b.dataset.first))); route(); });
+  v.querySelectorAll("[data-sqs]").forEach(b => b.onclick = () => { const key = b.dataset.skey || "rc-sq-sort"; const [k, dir] = (lsGet(key) || b.dataset.sdef || "recent:-1").split(":");
+    lsSet(key, b.dataset.sqs + ":" + (k === b.dataset.sqs ? -Number(dir) : Number(b.dataset.first))); route(); });
   const t = v.querySelector("#sqTgt"); if (t) t.onchange = () => { const x = parseFloat(t.value); lsSet("rc-sq-target-" + (d ? d.value : ""), Number.isFinite(x) && x > 0 && x <= 10.9 ? String(x) : null); route(); };
 }
 
