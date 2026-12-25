@@ -582,6 +582,7 @@ function renderJoin(){
     try {
       await state.db.collection("shooters").doc(uid()).set({name: d.name, serviceNo: d.id, mobile: normMob(d.mob), coachCode: code, approved: true, rifle: "", notes: "", goalAvg: null, goalGroup: null, createdAt: Date.now(), updatedAt: Date.now()});
       try { localStorage.removeItem("rc-pending"); } catch(x){}
+      if (demoOn()) { await new Promise(res => setTimeout(res, 60)); await demoReplace(); lsSet("rc-seen-ver", APP_VERSION); demoBar(); route(); }
       toast("Approved. Welcome, " + d.name);
     } catch(x){ err.textContent = "Couldn't save on this phone: " + (x.message || x); }
   };
@@ -2761,6 +2762,7 @@ function sessionPayload(s, prec, lite){   // lite = most recent calls per positi
       if (d.pts) o.pts = d.pts.map(q => [r(q.x), r(q.y)]); if (d.r) o.r = d.r; if (d.t) o.t = d.t; return o; }) : undefined};
 }
 async function submitToCoach(id){
+  if (demoOn() || state.sessions.find(x => x.id === id)?.demo) { toast("Demo: sessions are not sent to the coach.", 4000); return; }
   const s = state.sessions.find(x => x.id === id); if (!s) return;
   const shc = shooterById(s.shooterId);
   if (!shc?.approved) { toast("Not approved yet. Tap Edit on the shooter and enter the approval code from your coach.", 5000); return; }
@@ -2815,7 +2817,7 @@ function showUpdateBar(){
 }
 /* ---- what's new: shown once after an update ---- */
 const APP_VERSION = "2026-12-25b";   // What's new text version: change only when there is something to announce
-const APP_BUILD = 30;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
+const APP_BUILD = 31;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
 // one line per change, shown once after an update (not to brand-new users)
 const WHATS_NEW = {
   shooter: ["<b>New name and icon: Blazing Sword Marksman.</b> Your records, results and squad rank are the same as before.",
@@ -4090,6 +4092,7 @@ const rngDismiss = rid => { const a = rngGone(); if (!a.includes(rid)) { a.unshi
 let rngBusy = false, rngLast = 0;
 // shooter app: read my own results box (no login: the box name is the secret)
 async function fetchRangeShooter(show){
+  if (demoOn()) return;   // demo: no real results, feedback or squad rank
   const m = me(); if (rngBusy || !m || !normId(m.serviceNo) || !m.coachCode) return;
   if (!navigator.onLine) { if (show) toast("No internet connection"); return; }
   rngBusy = true; rngLast = Date.now();
@@ -4747,6 +4750,80 @@ function wireInstall(){
   const l = $("#instLater"); if (l) l.onclick = () => { lsSet("rc-inst-later", String(Date.now())); refreshInstall(); };
 }
 function refreshInstall(){ const el = $("#instCard"); if (!el) return; const t = document.createElement("div"); t.innerHTML = installCard(el.dataset.where || "today"); el.replaceWith(t.firstElementChild); wireInstall(); }
+/* ---- DEMO: sample record for K Thilagesh (made-up scores, made-up squad) ---- */
+async function demoFill(){
+  let seed = 20261225; const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const val = (x, y) => Math.max(0, Math.min(10.9, Math.floor((11 - Math.hypot(x, y) / 50) * 10) / 10));   // 300 m: ring every 50 mm
+  const series10 = (sd, ox, oy) => { const sh = []; for (let i = 0; i < 10; i++) sh.push({x: Math.round((ox + gauss() * sd) * 10) / 10, y: Math.round((oy + gauss() * sd) * 10) / 10}); return sh; };
+  const tot = sh => sh.reduce((a, q) => a + Math.floor(val(q.x, q.y)), 0), inner = sh => sh.filter(q => Math.hypot(q.x, q.y) <= 25).length;
+  const SD = {K: 72, P: 48, S: 92}, OFF = {K: [-18, 22], P: [10, -12], S: [26, 30]};
+  const m0 = me(); if (!m0) return; const sid = m0.id, sno = m0.serviceNo, nm = m0.name || "K Thilagesh";
+  await state.db.collection("shooters").doc(sid).update({rifle: "INSAS 1B1 · iron sight", event300: "slow", updatedAt: Date.now()});
+  const photoOf = async (shots) => {   // a target card photo drawn from the plotted shots
+    const c = document.createElement("canvas"); c.width = c.height = 720; const g = c.getContext("2d"), k = 340 / 520, C = 360;
+    g.fillStyle = "#efe9dc"; g.fillRect(0, 0, 720, 720); g.fillStyle = "#151515"; g.beginPath(); g.arc(C, C, 300 * k, 0, 7); g.fill();
+    g.lineWidth = 2; for (let v = 1; v <= 10; v++) { const rr = (11 - v) * 50 * k; g.strokeStyle = v >= 6 ? "#e8e8e8" : "#151515"; g.beginPath(); g.arc(C, C, rr, 0, 7); g.stroke(); }
+    g.strokeStyle = "#e8e8e8"; g.beginPath(); g.arc(C, C, 25 * k, 0, 7); g.stroke();
+    for (const q of shots) { const px = C + q.x * k, py = C - q.y * k, on = Math.hypot(q.x, q.y) < 300; g.fillStyle = on ? "#f4f1ea" : "#2a2a2a"; g.beginPath(); g.arc(px, py, 6, 0, 7); g.fill(); }
+    g.fillStyle = "rgba(0,0,0,.06)"; g.fillRect(0, 0, 720, 720);
+    return (await state.assets.upload(await new Promise(res => c.toBlob(res, "image/jpeg", 0.85)))).id;
+  };
+  const dAgo = n => { const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+  const days = [[17, 1.18], [15, 1.15], [13, 1.12], [11, 1.09], [9, 1.07], [7, 1.05], [5, 1.03], [3, 1.0], [2, 0.98], [0, 0.95]].map(([a, f]) => [dAgo(a), f]);
+  const reviews = {[dAgo(11)]: ["Natural point of aim, follow-through", "Standing hold", "Standing: 10 min holding drill before live firing"],
+                   [dAgo(5)]: ["Prone steady, good trigger", "Kneeling position build", "Check kneeling roll before every series"],
+                   [dAgo(0)]: ["Calm breathing, standing better", "Last standing series rushed", "Count three breaths before every standing shot"]};
+  let n = 0;
+  for (const [date, f] of days) { n++;
+    const series = {K: [], P: [], S: []}, x = {K: 0, P: 0, S: 0}, plots = [], photos = [];
+    for (const p of ["K", "P", "S"]) for (let si = 0; si < 2; si++) { const sh = series10(SD[p] * f, OFF[p][0] * f, OFF[p][1] * f);
+      series[p][si] = tot(sh); x[p] += inner(sh); plots.push({p, s: si, sh, w: "", t: null, tu: "min", at: Date.now()});
+      if ([2, 5, 8, 10].includes(n) && si === 0) photos.push({id: await photoOf(sh), name: "target.jpg", pos: p, series: si}); }
+    const rv = reviews[date];
+    await state.db.collection("sessions").doc("demo-" + date).set({shooterId: sid, date, kind: "Practice", disc: "300-3p", format: "3x20", perPos: 20, spr: 10, event: "slow",
+      series, x, plots, photos, range: "Missamari", wind: "", light: "", temp: "", coachRemarks: "", shooterRemarks: "",
+      review: rv ? {well: rv[0], work: rv[1], action: rv[2], at: Date.now()} : undefined, demo: true, sentAt: Date.now(), createdAt: Date.now(), updatedAt: Date.now() - 1000});
+  }
+  // two Range Manager matches (made-up sheets)
+  for (const [date, relay, lane, f] of [[dAgo(4), "9", "3", 1.02], [dAgo(1), "14", "2", 0.97]]) {
+    const ser = [];
+    for (const p of ["K", "P", "S"]) {
+      const sg = series10(SD[p] * f, OFF[p][0] * f, OFF[p][1] * f).slice(0, 4); ser.push({p, sg: 1, t: tot(sg), x: inner(sg), sh: sg.map((q, i) => [i + 1, val(q.x, q.y), Math.hypot(q.x, q.y) <= 25 ? 1 : 0, q.x, q.y])});
+      for (let si = 0; si < 2; si++) { const sh = series10(SD[p] * f, OFF[p][0] * f, OFF[p][1] * f);
+        ser.push({p, sg: 0, t: tot(sh), x: inner(sh), sh: sh.map((q, i) => [si * 10 + i + 1, val(q.x, q.y), Math.hypot(q.x, q.y) <= 25 ? 1 : 0, q.x, q.y])}); }
+    }
+    const m = ser.filter(z => !z.sg), j = {v: 1, rid: `${date}-r${relay}-l${lane}-demo`, i: sno, n: nm, sn: nm + " . ID " + sno, d: date.split("-").reverse().join("."), ev: "300", k: "Match",
+      relay, lane, comp: "Slow Event", org: "Range", club: "Missamari", unit: "", time: relay === "9" ? "09:10" : "10:30", total: m.reduce((a, z) => a + z.t, 0), xs: m.reduce((a, z) => a + z.x, 0), at: Date.now(), pdf: 0, ser};
+    const doc = rangeSession(j, sid, null); doc.sentAt = Date.now(); doc.demo = true; doc.createdAt = doc.updatedAt = Date.now() - 2000;
+    await state.db.collection("sessions").doc(rngId(j.rid)).set(doc);
+  }
+  // a dry practice with called shots
+  const calls = []; for (let i = 0; i < 24; i++) calls.push({p: i < 12 ? "S" : "K", x: Math.round(gauss() * 70), y: Math.round(gauss() * 70), nc: i % 9 === 4, t: Date.now() + i * 40000});
+  await state.db.collection("sessions").doc("demo-dry").set({shooterId: sid, date: dAgo(6), kind: "Dry practice", disc: "300-3p", format: "3x20", perPos: 20, spr: 10, event: "slow",
+    series: {K: [], P: [], S: []}, x: {K: null, P: null, S: null}, plots: [], photos: [], calls, drills: [], range: "", coachRemarks: "", shooterRemarks: "Standing calls drifting high right", demo: true, sentAt: Date.now(), createdAt: Date.now(), updatedAt: Date.now() - 1000});
+  const best = Math.max(...state.sessions.filter(z => z.source?.kind === "range").map(z => calc(z).total || 0), 0) || 541;
+  lsFbSet([{sid: rngId(dAgo(1) + "-r14-l2-demo"), at: Date.now(), d: dAgo(1), e: "300m 3P", t: "Match", c: "Good match. Prone solid. Standing: hold longer before the trigger, and keep the same head position every shot. 10 minutes holding drill before every live session this week.", matched: true, seen: false},
+           {sid: "demo-" + dAgo(3), at: Date.now() - 86400000, d: dAgo(3), e: "300m 3P", t: "Training", c: "Kneeling group sits low left: check the roll under the ankle before each series.", matched: true, seen: true}]);
+  const rows = [["Rajveer Singh", best + 6, dAgo(1)], [nm, best, dAgo(1)], ["Amit Yadav", best - 5, dAgo(1)], ["Suresh Rawat", best - 11, dAgo(4)], ["Deepak Negi", best - 18, dAgo(1)], ["Vikram Thapa", null, null]];
+  rows.sort((a, b) => (b[1] ?? -1) - (a[1] ?? -1));
+  lsSet("rc-rank", JSON.stringify({j: JSON.stringify({ev: "300m 3P · Slow event", rows: rows.map(([nm, t, d], i) => ({r: t ? i + 1 : 0, n: nm, t, d})), me: rows.findIndex(x => x[0] === nm)}), at: Date.now()}));
+  lsSet("rc-seen-ver", APP_VERSION); lsSet("rc-lastBackup", String(Date.now()));
+}
+const DEMO_IDS = ["COACH01"];   // the coach's own shooter profile shows the demo: sample data, nothing sent, no real squad
+const demoOn = () => MODE === "shooter" && (typeof DEMO !== "undefined" || DEMO_IDS.includes(normId(me()?.serviceNo)));
+async function demoReplace(){   // the demo profile's own sessions and photos are replaced by the sample record
+  const m = me(); if (!m) return;
+  for (const x of state.sessions.filter(z => z.shooterId === m.id)) { for (const ph of (x.photos || [])) { try { await state.assets.delete(ph.id); } catch(e){} }
+    for (const pl of (x.plots || [])) if (pl.img) { try { await state.assets.delete(pl.img); } catch(e){} }
+    await state.db.collection("sessions").doc(x.id).delete(); }
+  lsFbSet([]); lsSet("rc-rank", null); lsSet("rc-rng-gone", null);
+  await new Promise(res => setTimeout(res, 50)); await demoFill(); lsSet("rc-demo", "1");
+}
+function demoBar(){ const b = $("#modeBanner"); if (!b || MODE === "coach") return;
+  if (!demoOn()) { if (b.dataset.demo) { b.hidden = true; delete b.dataset.demo; } return; }
+  b.dataset.demo = "1"; b.innerHTML = `DEMO · ${esc(me()?.name || "")} · sample data, nothing is sent · <a href="#" id="demoReset" style="color:inherit;text-decoration:underline">Start again</a>`; b.hidden = false;
+  b.querySelector("#demoReset").onclick = async e => { e.preventDefault(); if (!confirm("Start the demo again from the beginning?")) return; toast("Setting up the demo…"); await demoReplace(); lsSet("rc-seen-ver", APP_VERSION); uiTab = "today"; route(); toast("Demo ready"); }; }
 /* ---- boot ---- */
 route();
 (async () => {
@@ -4761,7 +4838,8 @@ route();
   state.db.collection("shooters").onSnapshot(sn => { state.shooters = sn.docs.map(d => ({id:d.id, ...d.data()})); if (state.ready && !$("#sheetRoot").innerHTML) route(); });
   state.db.collection("sessions").onSnapshot(sn => { state.sessions = sn.docs.map(d => ({id:d.id, ...d.data()})); if (state.ready && !$("#sheetRoot").innerHTML) route(); });
   if (!lsGet("rc-seen-ver") && !(MODE === "coach" ? (state.sessions.length || state.shooters.length) : me())) lsSet("rc-seen-ver", APP_VERSION);   // new install
-  state.ready = true; route(); checkFbHash();
+  if (demoOn() && !lsGet("rc-demo")) { try { await demoReplace(); } catch(e){ console.warn("demo", e); } }
+  state.ready = true; route(); checkFbHash(); demoBar();
   { const sp = document.getElementById("splash");   // shooter app: the Blazing Sword Marksman emblem, big, each time the app opens; tap to skip
     if (sp) { const go = () => { if (!sp.isConnected) return; sp.style.opacity = "0"; setTimeout(() => sp.remove(), 480); };
       sp.addEventListener("click", go); setTimeout(go, Math.max(600, 2200 - performance.now())); } }
