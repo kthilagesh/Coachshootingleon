@@ -228,6 +228,11 @@ textarea{min-height:72px;resize:vertical}
 .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{flex:1;border:0;border-radius:0;justify-content:center;border-left:1px solid var(--line)}
 .seg button:first-child{border-left:0}
+.list .dayh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 10px;padding:10px 14px;background:var(--soft);border-bottom:1px solid var(--line);scroll-margin-top:84px}
+.list .dayh b{font-size:15px}.list .dayh span{font-size:13px;color:var(--muted)}
+.list .dayph{display:flex;gap:8px;overflow-x:auto;padding:8px 14px;border-bottom:1px solid var(--line);-webkit-overflow-scrolling:touch}
+.list .dthumb{flex:0 0 auto;width:72px;height:72px;padding:0;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--surface)}
+.list .dthumb img{width:100%;height:100%;object-fit:cover;display:block}
 .list .grph{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;font:600 12px/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--soft);border-bottom:1px solid var(--line)}
 .list .item .mrk{display:inline-block;min-width:1.6em;margin-right:6px;font:600 .8em "IBM Plex Mono",monospace;color:var(--muted);vertical-align:1px}
 .list .grph span{font-family:"IBM Plex Mono",monospace;font-size:12px}
@@ -716,7 +721,17 @@ function renderShooter(id){
       <div class="chartbox">${trendChart(scored.slice(0,15).reverse())}</div>
       <div class="legend">${PL.map(([k,n,c])=>`<span><i style="background:var(${c})"></i>${n}</span>`).join("")}<span><i style="background:var(--ink);height:2px"></i>Overall</span></div>
     </div>`}` : "";
-  const sessionsHtml = `<div class="row"><h2>Sessions</h2><span class="spacer"></span><button id="logHere">+ Log session</button></div>
+  // shooter app: sessions grouped day by day (newest first), each day with its sessions, best score and photos; "Go to date" jumps to a day
+  const days = []; for (const x of ss) { const d = days[days.length - 1]; if (d && d.d === x.date) d.L.push(x); else days.push({d: x.date, L: [x]}); }
+  const dayList = () => days.map(g => {
+    const sc = g.L.filter(x => !noScore(x)).map(x => calc(x)).filter(c => c.avg !== null), best = sc.length ? Math.max(...sc.map(c => c.total)) : null;
+    const ph = g.L.flatMap(x => (x.photos || []).map((p, i) => ({x, p, i})));
+    return `<div class="dayh" id="day-${esc(g.d || "nodate")}"><b>${esc(trDateOk({date: g.d}) ? fmtDate(g.d) : "No date")}</b><span>${g.L.length} session${g.L.length === 1 ? "" : "s"}${best !== null ? ` · best ${fmtNum(best)}` : ""}${ph.length ? ` · ${ph.length} photo${ph.length === 1 ? "" : "s"}` : ""}</span></div>
+      ${ph.length ? `<div class="dayph">${ph.map(o => `<button type="button" class="dthumb" data-an="${esc(o.x.id)}" data-i="${o.i}" aria-label="Open photo"><img src="${imgSrc(esc(o.p.id))}" alt="Target photo" loading="lazy"></button>`).join("")}</div>` : ""}
+      ${g.L.map(x => sessionBlock(x, ss.indexOf(x))).join("")}`; }).join("");
+  const sessionsHtml = MODE !== "coach" && ss.length ? `<div class="row"><h2>Sessions by day</h2><span class="spacer"></span><button id="logHere">+ Log session</button></div>
+    ${(() => { const dd = days.filter(g => trDateOk({date: g.d})); return dd.length > 1 ? `<div class="row" style="gap:8px"><label for="dayGo" class="muted" style="font-size:14px">Go to date</label><input type="date" id="dayGo" value="${esc(dd[0].d)}" min="${esc(dd[dd.length - 1].d)}" max="${esc(dd[0].d)}" style="max-width:190px"></div>` : ""; })()}
+    <div class="list" id="sessList">${dayList()}</div>` : `<div class="row"><h2>Sessions</h2><span class="spacer"></span><button id="logHere">+ Log session</button></div>
     ${ss.length ? `<div class="list" id="sessList">${ss.map(sessionBlock).join("")}</div>` :
       `<div class="notice">No sessions yet. Tap <b>Log</b> to record the first one.</div>`}`;
 
@@ -776,6 +791,11 @@ function renderShooter(id){
   v.querySelectorAll("[data-rpdf]").forEach(b => b.onclick = () => openRangePdf(b.dataset.rpdf));
   wireDup(v);
   v.querySelectorAll("[data-an]").forEach(b => b.onclick = (e) => { e.preventDefault(); openAnalyser(b.dataset.an, +b.dataset.i); });
+  const dg = v.querySelector("#dayGo"); if (dg) dg.onchange = () => {   // the chosen day, or the nearest earlier day with a session
+    const want = dg.value; if (!want) return;
+    const hs = [...v.querySelectorAll(".dayh")].filter(x => x.id !== "day-nodate"), h = hs.find(x => x.id.slice(4) <= want) || hs[hs.length - 1]; if (!h) return;
+    if (h.id.slice(4) !== want) toast(`No session on ${fmtDate(want)}: showing ${fmtDate(h.id.slice(4))}`, 3000);
+    h.scrollIntoView({behavior: "smooth", block: "start"}); };
   v.querySelectorAll("#patSeg button").forEach(b => b.onclick = () => { patFilter = b.dataset.p; renderShooter(id); });
   v.querySelectorAll("#patView button").forEach(b => b.onclick = () => { patView = b.dataset.v; renderShooter(id); });
   if (tab === "records" && ss.length) useGeom(ss[0]);
@@ -2786,7 +2806,7 @@ function showUpdateBar(){
 }
 /* ---- what's new: shown once after an update ---- */
 const APP_VERSION = "2026-12-25";   // What's new text version: change only when there is something to announce
-const APP_BUILD = 27;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
+const APP_BUILD = 28;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
 // one line per change, shown once after an update (not to brand-new users)
 const WHATS_NEW = {
   shooter: ["<b>Squad rank:</b> your place in your event's squad, from Range Manager match results (best score out of 600), now on your Today page. It updates by itself when new results come in.",
