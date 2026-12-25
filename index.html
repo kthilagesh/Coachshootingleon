@@ -229,9 +229,12 @@ textarea{min-height:72px;resize:vertical}
 .seg button{flex:1;border:0;border-radius:0;justify-content:center;border-left:1px solid var(--line)}
 .seg button:first-child{border-left:0}
 .list .grph{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;font:600 12px/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--soft);border-bottom:1px solid var(--line)}
+.list .item .mrk{display:inline-block;min-width:1.6em;margin-right:6px;font:600 .8em "IBM Plex Mono",monospace;color:var(--muted);vertical-align:1px}
 .list .grph span{font-family:"IBM Plex Mono",monospace;font-size:12px}
 .stline{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
-.stchip{font-size:13px;padding:6px 10px;min-height:34px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-weight:500}
+.stchip::after,table.sq th button.sqh::after{content:"";position:absolute;inset:-6px -3px}   /* bigger tap area, same look */
+table.sq th button.sqh.sqh{position:relative;display:inline-block}
+.stchip{font-size:13px;padding:6px 10px;min-height:34px;position:relative;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-weight:500}
 .stchip.ok{color:var(--good);border-color:color-mix(in srgb,var(--good) 35%,var(--line))}
 .stchip.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,var(--line));background:color-mix(in srgb,var(--warn) 8%,var(--surface));font-weight:600}
 .sqtabs{display:flex;width:100%;margin:0 0 14px}.sqtabs button{flex:1;padding:10px 6px;font-weight:600}.sqtabs .tdot{color:var(--warn);font-size:11px;vertical-align:2px}
@@ -546,19 +549,32 @@ function renderSquad(){
   const appChip = id => { const a = appOf(id); if (!a) return "";
     return a.av >= APP_BUILD ? ` · <span class="appv ok">✓ App up to date</span>` : ` · <span class="appv old">Old app</span>`; };
   const appStats = (() => { let up = 0, old = 0, none = 0; for (const sh of shooters) { const a = appOf(sh.id); if (!a) none++; else if (a.av >= APP_BUILD) up++; else old++; } return {up, old, none}; })();
-  const rowOf = sh => {
-    const ss = sessionsFor(sh.id); const last = ss.find(x => !noScore(x)); const lc = last ? calc(last) : null;
+  const scoredS = x => !noScore(x) && calc(x).avg !== null;   // a session saved without any scores doesn't count as 0
+  const lastIn = sh => sessionsFor(sh.id).find(scoredS) || null;
+  // merit: only Match results uploaded by the Range Manager count (not sessions typed by the shooter or the coach);
+  // his BEST match total (out of 600) in his own event; same total → more inner tens (X); then the more recent
+  const relN = x => parseInt(String(x.source?.relay || "").replace(/\D/g, ""), 10) || 0;
+  const mOrd = (a, b) => b.c.total - a.c.total || (b.c.x || 0) - (a.c.x || 0) || String(b.s.date || "").localeCompare(String(a.s.date || "")) || relN(b.s) - relN(a.s);
+  const bestMatch = (sh, g) => sessionsFor(sh.id).filter(x => x.source?.kind === "range" && x.kind === "Match" && scoredS(x) && grpKey(x) === g)
+    .map(s => ({s, c: calc(s)})).sort(mOrd)[0]?.s || null;
+  const rowOf = (sh, rank, g) => {
+    const ss = sessionsFor(sh.id); const last = g ? bestMatch(sh, g) : lastIn(sh); const lc = last ? calc(last) : null;
     const best = ss.reduce((m,s)=>{const c=calc(s); return c.avg!==null && (m===null || c.avg>m.avg) ? c : m;}, null);
     return `<button class="item" data-go="${esc(sh.id)}">
-      <span class="name">${esc(shooterLabel(sh))}</span>
-      <span class="score">${lc ? `<b>${fmtNum(lc.total)}</b><span class="label">last · of ${lc.max}</span>` : ss.length ? `<b>${ss.length}</b><span class="label">session${ss.length === 1 ? "" : "s"} · no score</span>` : `<span class="label">No sessions</span>`}</span>
+      <span class="name">${rank ? `<span class="mrk">${rank}</span>` : ""}${esc(shooterLabel(sh))}</span>
+      <span class="score">${lc ? `<b>${fmtNum(lc.total)}</b><span class="label">${g ? `best · ${esc(dMon(last.date))}<br>of ${lc.max}` : `last · of ${lc.max}`}</span>` : g && ss.length ? `<span class="label">No range match yet</span>` : ss.length ? `<b>${ss.length}</b><span class="label">session${ss.length === 1 ? "" : "s"} · no score</span>` : `<span class="label">No sessions</span>`}</span>
       <span class="sub">${sh.approved ? "" : `<b style="color:var(--warn)">Awaiting approval</b> · `}${ss[0]?.date ? `<b>Last ${esc(dMon(ss[0].date))}</b> · ` : ""}${sh.serviceNo ? "ID " + esc(sh.serviceNo) : "No ID"} · ${ss.length} session${ss.length===1?"":"s"}${best ? ` · best avg <span class="num">${best.avg.toFixed(2)}</span>/shot` : ""}${MODE === "coach" ? appChip(sh.id) : ""}</span>
     </button>`;
   };
   let rows;
   if (MODE === "coach") { const by = {}; for (const sh of shooters) (by[shGroup(sh)] = by[shGroup(sh)] || []).push(sh);
-    rows = Object.keys(by).sort((a, b) => grpRank(a) - grpRank(b) || a.localeCompare(b)).map(k => `<div class="grph">${esc(grpLabel(k))}<span>${by[k].length}</span></div>` + by[k].map(rowOf).join("")).join(""); }
-  else rows = shooters.map(rowOf).join("");
+    rows = Object.keys(by).sort((a, b) => grpRank(a) - grpRank(b) || a.localeCompare(b)).map(k => {
+      // merit order: highest best range Match total first (out of 600); same total → more X; no range match yet → at the end, A to Z
+      const L = by[k].map(sh => { const l = bestMatch(sh, k), c = l ? calc(l) : null; return {sh, l, c, t: c ? c.total : null}; });
+      L.sort((a, b) => (a.t === null) - (b.t === null) || (a.t !== null && mOrd({s: a.l, c: a.c}, {s: b.l, c: b.c})) || (a.sh.name || "").localeCompare(b.sh.name || ""));
+      let r = 0;
+      return `<div class="grph">${esc(grpLabel(k))}<span>${by[k].length}</span></div>` + L.map(x => rowOf(x.sh, x.t !== null ? ++r : 0, k)).join(""); }).join(""); }
+  else rows = shooters.map(sh => rowOf(sh)).join("");
   const P_HERO = `<div class="hero">
       <div class="eyebrow">${MODE === "coach" ? "Coach app" : "Shooter app"} · Rifle 10m · 50m · 300m</div>
       <h1>Squad</h1>
@@ -3529,7 +3545,9 @@ async function importPayload(p, meta){
       coachCode: p.cd || "", approved: true, fromShooter: true, createdAt: Date.now(), updatedAt: Date.now()};
     const {id: _drop, ...rest} = sh; await state.db.collection("shooters").doc(id).set(rest);
   }
-  const sid = p.rg ? rngId(p.rg) : "sync-" + String(p.sid).replace(/[^a-z0-9]/gi,"").slice(0,32);
+  let sid = p.rg ? rngId(p.rg) : "sync-" + String(p.sid).replace(/[^a-z0-9]/gi,"").slice(0,32);
+  // a range result that has since gone to another shooter (Wrong shooter?): this shooter's copy is kept as his own session, apart from the other shooter's result
+  if (p.rg) { const o = state.sessions.find(x => x.id === sid); if (o && o.source?.kind === "range" && o.shooterId !== sh.id) sid = "sync-" + String(p.sid).replace(/[^a-z0-9]/gi,"").slice(0,32); }
   const old = state.sessions.find(x => x.id === sid);
   const IMPORT_V = 2;   // 2: screen readings take their own series; doubtful card readings never move them
   if (old && (old.updatedAt || 0) >= (p.u || 0) && (old.iv || 0) >= IMPORT_V) {
@@ -3923,7 +3941,7 @@ async function fsPatch(path, obj, tok){
 }
 async function fsDel(path, tok){ const r = await fetch(FS_URL + "/" + path, {method: "DELETE", headers: fsHead(tok)}); if (!r.ok && r.status !== 404) throw new Error("server said " + r.status); }
 const rngDate = d => { const m = String(d || "").match(/(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : today(); };
-const RNG_KEEP = ["date","disc","perPos","dgeom","dpos","event","timeLimit","format","spr","series","x","bad","source","rngAt","createdAt"];
+const RNG_KEEP = ["date","disc","perPos","dgeom","dpos","event","timeLimit","format","spr","series","x","bad","source","rngAt","createdAt","kind","shooterId"];   // type and owner stay as the range set them (merit uses them)
 const rngId = rid => "rng-" + String(rid).replace(/[^a-z0-9-]/gi, "").slice(0, 60);
 // one Range Manager result → a session (keeps remarks, review and feedback already on the old one)
 function rangeSession(j, shooterId, old){
