@@ -232,6 +232,7 @@ textarea{min-height:72px;resize:vertical}
 .list .item .mrk{display:inline-block;min-width:1.6em;margin-right:6px;font:600 .8em "IBM Plex Mono",monospace;color:var(--muted);vertical-align:1px}
 .list .grph span{font-family:"IBM Plex Mono",monospace;font-size:12px}
 .stline{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
+.rankt{width:100%}.rankt td:nth-child(2),.rankt th:nth-child(2){text-align:left}.rankt tr.me td{background:color-mix(in srgb,var(--accent) 12%,var(--surface));font-weight:600}
 .stchip::after,table.sq th button.sqh::after{content:"";position:absolute;inset:-6px -3px}   /* bigger tap area, same look */
 table.sq th button.sqh.sqh{position:relative;display:inline-block}
 .stchip{font-size:13px;padding:6px 10px;min-height:34px;position:relative;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-weight:500}
@@ -417,6 +418,44 @@ function shEv(sh){
   return L.filter(s => evOf(s) === "rapid").length > L.length / 2 ? "rapid" : "slow";
 }
 // kept out of the squad list, merit order, squad table and counts: the coach's own test profile (ID COACH01) and shooters the coach hid (records kept)
+// merit: only Match results uploaded by the Range Manager count (not sessions typed by the shooter or the coach);
+// a shooter's BEST match total (out of 600) in his own event; same total → more inner tens (X) → more recent → later relay
+let MERIT_FROM = "2026-12-24";   // merit order and squad rank count Range Manager matches from this date (coach's decision, 25 Dec)
+const meritFromTxt = () => new Date(MERIT_FROM + "T12:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
+const meritScored = x => !noScore(x) && calc(x).avg !== null;
+const relNo = x => parseInt(String(x.source?.relay || "").replace(/\D/g, ""), 10) || 0;
+const meritOrd = (a, b) => b.c.total - a.c.total || (b.c.x || 0) - (a.c.x || 0) || String(b.s.date || "").localeCompare(String(a.s.date || "")) || relNo(b.s) - relNo(a.s);
+const bestRangeMatch = (sh, g) => sessionsFor(sh.id).filter(x => x.source?.kind === "range" && x.kind === "Match" && String(x.date || "") >= MERIT_FROM && meritScored(x) && grpKey(x) === g).map(s => ({s, c: calc(s)})).sort(meritOrd)[0] || null;
+function meritGroups(shooters){   // {group: [{sh, b, rank}]}: ranked first, then no range match yet (A to Z, rank 0)
+  const by = {}; for (const sh of shooters) (by[shGroup(sh)] = by[shGroup(sh)] || []).push(sh);
+  for (const k of Object.keys(by)) { const L = by[k].map(sh => ({sh, b: bestRangeMatch(sh, k)}));
+    L.sort((a, b) => (!a.b) - (!b.b) || (a.b && meritOrd(a.b, b.b)) || (a.sh.name || "").localeCompare(b.sh.name || ""));
+    let r = 0; for (const x of L) x.rank = x.b ? ++r : 0; by[k] = L; }
+  return by;
+}
+// each squad shooter's app gets his own event's merit list in his private box (only squad members can read it); sent when it changes
+let rankBusy = false, rankAgain = false;
+async function publishRanks(){
+  if (MODE !== "coach" || !navigator.onLine || !fbA()) return;
+  if (rankBusy) { rankAgain = true; return; }
+  rankBusy = true;
+  try { do { rankAgain = false;
+    const squadSh = state.shooters.filter(sh => !isTestSh(sh)), groups = meritGroups(squadSh), sent = (() => { try { return JSON.parse(lsGet("rc-rank-sent") || "{}"); } catch(e){ return {}; } })();
+    const writes = [], done = {}, at = Date.now(), h = t => { let x = 2166136261; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 16777619); } return (x >>> 0).toString(36); };
+    for (const sh of state.shooters) {
+      if (!normId(sh.serviceNo)) continue;
+      const code = sh.coachCode || (sh.mobile ? await codeFor(sh.serviceNo, sh.mobile) : ""); if (!code) continue;
+      const key = await inboxKey(sh.serviceNo, code), name = `${FS_DOCS}/inbox/${key}/rank/list`;
+      if (sh.hidden === true) { if (sent[key]) writes.push({delete: name}); continue; }   // hidden: his list is taken away
+      const g = shGroup(sh), L = groups[g]; if (!L || g === "none") { if (sent[key]) writes.push({delete: name}); continue; }
+      const j = JSON.stringify({ev: grpLabel(g), rows: L.map(x => ({r: x.rank, n: x.sh.name || "?", t: x.b ? x.b.c.total : null, d: x.b ? x.b.s.date : null})), me: L.findIndex(x => x.sh.id === sh.id)});
+      done[key] = h(j); if (sent[key] === done[key]) continue;
+      writes.push({update: {name, fields: {j: {stringValue: j}, at: {integerValue: String(at)}}}});
+    }
+    if (writes.length) { const tok = await fbToken(); for (let i = 0; i < writes.length; i += 200) await fsCommit(writes.slice(i, i + 200), tok); }
+    lsSet("rc-rank-sent", JSON.stringify(done));
+  } while (rankAgain); } catch(e){ console.warn("ranks", e); } finally { rankBusy = false; }
+}
 const isTestSh = sh => normId(sh?.serviceNo) === "COACH01" || sh?.hidden === true;
 const GRP_ORDER = ["300-3p:slow", "300-3p:rapid", "300pr", "50-3p", "50pr", "10ar"];
 const grpKey = s => { if (discKey(s) !== "300-3p") return discKey(s); const e = shooterById(s.shooterId)?.event300; return "300-3p:" + (e === "slow" || e === "rapid" ? e : evOf(s)); };   // the coach's setting decides for all his 300m sessions
@@ -556,27 +595,20 @@ function renderSquad(){
   const lastIn = sh => sessionsFor(sh.id).find(scoredS) || null;
   // merit: only Match results uploaded by the Range Manager count (not sessions typed by the shooter or the coach);
   // his BEST match total (out of 600) in his own event; same total → more inner tens (X); then the more recent
-  const relN = x => parseInt(String(x.source?.relay || "").replace(/\D/g, ""), 10) || 0;
-  const mOrd = (a, b) => b.c.total - a.c.total || (b.c.x || 0) - (a.c.x || 0) || String(b.s.date || "").localeCompare(String(a.s.date || "")) || relN(b.s) - relN(a.s);
-  const bestMatch = (sh, g) => sessionsFor(sh.id).filter(x => x.source?.kind === "range" && x.kind === "Match" && scoredS(x) && grpKey(x) === g)
-    .map(s => ({s, c: calc(s)})).sort(mOrd)[0]?.s || null;
+  const bestMatch = (sh, g) => bestRangeMatch(sh, g)?.s || null;
   const rowOf = (sh, rank, g) => {
     const ss = sessionsFor(sh.id); const last = g ? bestMatch(sh, g) : lastIn(sh); const lc = last ? calc(last) : null;
     const best = ss.reduce((m,s)=>{const c=calc(s); return c.avg!==null && (m===null || c.avg>m.avg) ? c : m;}, null);
     return `<button class="item" data-go="${esc(sh.id)}">
       <span class="name">${rank ? `<span class="mrk">${rank}</span>` : ""}${esc(shooterLabel(sh))}</span>
-      <span class="score">${lc ? `<b>${fmtNum(lc.total)}</b><span class="label">${g ? `best · ${esc(dMon(last.date))}<br>of ${lc.max}` : `last · of ${lc.max}`}</span>` : g && ss.length ? `<span class="label">No range match yet</span>` : ss.length ? `<b>${ss.length}</b><span class="label">session${ss.length === 1 ? "" : "s"} · no score</span>` : `<span class="label">No sessions</span>`}</span>
+      <span class="score">${lc ? `<b>${fmtNum(lc.total)}</b><span class="label">${g ? `best · ${esc(dMon(last.date))}<br>of ${lc.max}` : `last · of ${lc.max}`}</span>` : g && ss.length ? `<span class="label">No range match since ${esc(meritFromTxt())}</span>` : ss.length ? `<b>${ss.length}</b><span class="label">session${ss.length === 1 ? "" : "s"} · no score</span>` : `<span class="label">No sessions</span>`}</span>
       <span class="sub">${sh.approved ? "" : `<b style="color:var(--warn)">Awaiting approval</b> · `}${ss[0]?.date ? `<b>Last ${esc(dMon(ss[0].date))}</b> · ` : ""}${sh.serviceNo ? "ID " + esc(sh.serviceNo) : "No ID"} · ${ss.length} session${ss.length===1?"":"s"}${best ? ` · best avg <span class="num">${best.avg.toFixed(2)}</span>/shot` : ""}${MODE === "coach" ? appChip(sh.id) : ""}</span>
     </button>`;
   };
   let rows;
-  if (MODE === "coach") { const by = {}; for (const sh of shooters) (by[shGroup(sh)] = by[shGroup(sh)] || []).push(sh);
-    rows = Object.keys(by).sort((a, b) => grpRank(a) - grpRank(b) || a.localeCompare(b)).map(k => {
-      // merit order: highest best range Match total first (out of 600); same total → more X; no range match yet → at the end, A to Z
-      const L = by[k].map(sh => { const l = bestMatch(sh, k), c = l ? calc(l) : null; return {sh, l, c, t: c ? c.total : null}; });
-      L.sort((a, b) => (a.t === null) - (b.t === null) || (a.t !== null && mOrd({s: a.l, c: a.c}, {s: b.l, c: b.c})) || (a.sh.name || "").localeCompare(b.sh.name || ""));
-      let r = 0;
-      return `<div class="grph">${esc(grpLabel(k))}<span>${by[k].length}</span></div>` + L.map(x => rowOf(x.sh, x.t !== null ? ++r : 0, k)).join(""); }).join(""); }
+  if (MODE === "coach") { const by = meritGroups(shooters);
+    rows = Object.keys(by).sort((a, b) => grpRank(a) - grpRank(b) || a.localeCompare(b)).map(k =>
+      `<div class="grph">${esc(grpLabel(k))}<span>${by[k].length}</span></div>` + by[k].map(x => rowOf(x.sh, x.rank, k)).join("")).join(""); }
   else rows = shooters.map(sh => rowOf(sh)).join("");
   const P_HERO = `<div class="hero">
       <div class="eyebrow">${MODE === "coach" ? "Coach app" : "Shooter app"} · Rifle 10m · 50m · 300m</div>
@@ -691,7 +723,7 @@ function renderShooter(id){
   let body = "";
   if (tab === "today") {
     const rv = lastS?.review, unsent = lastS && (!lastS.sentAt || (lastS.updatedAt||0) > lastS.sentAt + 5000);
-    body = installCard("today") + whatsNewCard() + strip + unsentBanner() + backupBanner() + fbCard() + videosCard() +
+    body = installCard("today") + whatsNewCard() + strip + unsentBanner() + backupBanner() + fbCard() + rankCard() + videosCard() +
       (lastS ? `<div class="card" style="gap:10px">
           <div class="row"><h2>Last session</h2><span class="spacer"></span><span class="label">${esc(fmtDate(lastS.date))}</span></div>
           <div class="row"><b style="flex:1;min-width:0">${esc(discLabel(lastS))} · ${esc(kindLabel(lastS.kind))}</b><span class="num" style="font-size:22px;font-weight:600">${totalOf(lastS)}${noScore(lastS) ? "" : `<span class="muted" style="font-size:13px">/${lastC.max}</span>`}</span></div>
@@ -993,7 +1025,7 @@ function openShooterForm(sh){
     data.event300 = MODE === "coach" ? ($("#f-ev")?.value || null) : (sh?.event300 ?? null);
     data.hidden = MODE === "coach" ? $("#f-hide")?.value === "1" || undefined : sh?.hidden;
     const id = sh?.id || uid();
-    try { await state.db.collection("shooters").doc(id).set(data); closeSheet(); toast(sh ? "Shooter saved" : "Shooter added"); if (!sh) location.hash = "shooter-"+id; alignRangeEvents(); }
+    try { await state.db.collection("shooters").doc(id).set(data); closeSheet(); toast(sh ? "Shooter saved" : "Shooter added"); if (!sh) location.hash = "shooter-"+id; alignRangeEvents().then(() => publishRanks()); }
     catch(err){ toast("Couldn't save: " + (err.message||err.code||"check your access")); }
   };
   const del = p.querySelector("#delSh");
@@ -2753,13 +2785,14 @@ function showUpdateBar(){
   b.onclick = () => location.reload(); document.body.appendChild(b);
 }
 /* ---- what's new: shown once after an update ---- */
-const APP_VERSION = "2026-12-24";   // What's new text version: change only when there is something to announce
-const APP_BUILD = 26;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
+const APP_VERSION = "2026-12-25";   // What's new text version: change only when there is something to announce
+const APP_BUILD = 27;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
+// one line per change, shown once after an update (not to brand-new users)
 const WHATS_NEW = {
-  shooter: ["<b>Coach feedback comes to you by itself:</b> when your coach writes feedback, it appears on your Today page and under the session the next time you open Range Card with internet. No more copying from WhatsApp.",
-            "Results from the range keep arriving by themselves, with every shot and the result PDF."],
-  coach:   ["<b>Backup:</b> your shooters, sessions, remarks, feedback, photos and approvals are saved online by themselves. Your iPad and iPhone stay the same (both need the Tally key in Sync settings). See the Backup card on the Squad page.",
-            "<b>Feedback straight to the shooter's app:</b> tap Save and continue, and it goes to their Range Card by itself. WhatsApp is only needed for shooters on an older app."]
+  shooter: ["<b>Squad rank:</b> your place in your event's squad, from Range Manager match results (best score out of 600), now on your Today page. It updates by itself when new results come in.",
+            "Session types are now Live prac, Match, Grouping prac and Dry prac."],
+  coach:   ["<b>Squad rank in the shooters' app:</b> each shooter sees his event's merit list (the same as your Squad list) on his Today page. Hidden shooters are left out and don't get the list.",
+            "<b>Analysis</b> is split into Live prac, Grouping prac and Matches. Range results go by the shooter's ID on the sheet, even if the name is misspelt."]
 };
 
 /* ---- coach analysis (RC Coach): fatigue, points lost, zero by position, flyers, sighters, match vs training, 10s, squad table, training load ---- */
@@ -3897,6 +3930,16 @@ async function importFeedback(tok){
   list.unshift({sid:p.sid, at:p.at, d:p.d, e:p.e, t:p.t, c:p.c, matched: !!s, seen:false}); lsFbSet(list);
   return {ok:true, matched: !!s, p};
 }
+function rankCard(){   // shooter app: his event's squad merit list (Range Manager matches, best score out of 600)
+  let o = null, j = null; try { o = JSON.parse(lsGet("rc-rank") || "null"); j = o && JSON.parse(o.j); } catch(e){ return ""; }
+  if (!j || !Array.isArray(j.rows) || !j.rows.length) return "";
+  const me = j.rows[j.me], ranked = j.rows.filter(r => r.r).length, ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th","st","nd","rd"][n % 10] || "th");
+  const head = me && me.r ? `You are <b>${ord(me.r)}</b> of ${ranked} · best match <b>${fmtNum(me.t)}</b>` : me ? `No Range Manager match for you since ${esc(meritFromTxt())} yet` : "";
+  return `<div class="card rankcard" style="gap:8px"><div class="row"><h2>Squad rank</h2><span class="spacer"></span><span class="label">${esc(j.ev || "")}</span></div>
+    ${head ? `<p style="margin:0">${head}</p>` : ""}
+    <div class="tablewrap"><table class="anat rankt"><thead><tr><th>#</th><th>Shooter</th><th>Best match</th></tr></thead><tbody>${j.rows.map((r, i) => `<tr${i === j.me ? ' class="me"' : ""}><td class="num">${r.r || ""}</td><td>${esc(r.n)}${i === j.me ? " (you)" : ""}</td><td class="num">${r.t !== null && r.t !== undefined ? `<b>${fmtNum(r.t)}</b> <small class="muted">${esc(dMon(r.d))}</small>` : `<small class="muted">no match yet</small>`}</td></tr>`).join("")}</tbody></table></div>
+    <p class="anan" style="margin:0">Best Range Manager match score out of 600 in your event, from ${esc(meritFromTxt())}. Updated ${esc(o.at ? new Date(o.at).toLocaleDateString(undefined, {day: "numeric", month: "short"}) + ", " + new Date(o.at).toLocaleTimeString(undefined, {hour: "2-digit", minute: "2-digit"}) : "")}.</p></div>`;
+}
 function fbCard(){
   const list = lsFb(); const fresh = list.filter(x => !x.seen).length;
   const items = list.slice(0, 3).map(x => `<div class="remark"><div class="label">${esc(fmtDate(x.d))} · ${esc(x.e || "")} · ${esc(x.t || "")}${x.seen ? "" : ` <b style="color:var(--accent,#e4572e)">NEW</b>`}</div>${esc(x.c)}</div>`).join("");
@@ -4038,6 +4081,11 @@ async function fetchRangeShooter(show){
         if (!p || lsFb().some(x => x.sid === p.sid && (x.at || 0) >= (p.at || 0))) continue;
         const r = await importFeedback(t); if (r.ok && !r.old) nf++; }
     } catch(e){}
+    try {   // squad rank list for his event, kept by the coach in his box
+      const rk = (await fsList(`inbox/${box}/rank`)).find(d => d.name.endsWith("/list"));
+      const was = lsGet("rc-rank"), now = rk ? JSON.stringify({j: fsStr(rk, "j"), at: Number(rk.fields?.at?.integerValue) || 0}) : null;
+      if (now !== was) { lsSet("rc-rank", now); if (uiTab === "today" && !$("#sheetRoot").innerHTML) route(); }
+    } catch(e){}
     if (nf) { toast(`New feedback from your coach${nf > 1 ? ` (${nf})` : ""}: see Today`, 4500); if (uiTab === "today" && !$("#sheetRoot").innerHTML) route(); }
     else if (added || upd) toast(added ? `${added} new result${added === 1 ? "" : "s"} from the range` : "Range result updated", 3500);
     else if (show) toast("No new results from the range");
@@ -4158,6 +4206,7 @@ async function fetchRangeCoach(show){
       await state.db.collection("sessions").doc(id).set(rangeSession(j, sh.id, old)); old ? upd++ : added++; }
     for (const s of state.sessions) if (s.source?.kind === "range" && s.source.rid && !live.has(s.source.rid) && !s.coachRemarks && !s.feedback && !s.syncedAt) await state.db.collection("sessions").doc(s.id).delete();
     lsSet("rc-rng-at", String(Date.now()));
+    setTimeout(() => publishRanks(), 500);   // shooters' rank lists follow new results
     const msg = [sq !== null ? `Squad list sent to the range manager (${sq} shooters)` : "", added || upd ? `Range results: ${added} new${upd ? `, ${upd} updated` : ""}${unknown ? ` · ${unknown} for shooters not in your squad` : ""}` : show ? "No new range results" : ""].filter(Boolean).join(" · ");
     if (msg) toast(msg, 4000);
   } catch(e){ if (show) toast("Couldn't get range results: " + netErr(e), 3500); }
