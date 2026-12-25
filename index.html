@@ -3834,10 +3834,14 @@ function openSyncSettings(){
       <li>On tally.so, open <b>Settings › API keys</b> and create a key.</li>
       <li>Copy it and paste it below. It stays on this phone only.</li></ol>
     <div class="field"><label for="ssKey">Tally API key</label><input id="ssKey" type="password" autocomplete="off" placeholder="${has ? "Saved · paste a new key to replace it" : "tly-…"}"></div>
-    <div class="row"><button class="primary" id="ssSave">Save and sync</button>${has ? `<button class="danger" id="ssDel">Remove key</button>` : ""}</div>
+    <div class="row"><button class="primary" id="ssSave">Save and sync</button>${has ? `<button id="ssCopy" type="button">Copy key</button><button class="danger" id="ssDel">Remove key</button>` : ""}</div>
+    ${has ? `<p class="muted" style="margin:0;font-size:14px">Copy key: to paste the same key on your other device (iPad / iPhone). Don't send it to anyone else.</p>` : ""}
     <p class="msg" style="margin:0">Form: Range Card · Submit session to coach. If this phone is lost, delete the key in Tally.</p>`);
   p.querySelector("#ssx").onclick = closeSheet;
-  p.querySelector("#ssSave").onclick = () => { const v = p.querySelector("#ssKey").value.trim(); if (v) lsSet(SYNC_KEY, v); if (!lsGet(SYNC_KEY)) return; closeSheet(); syncFromTally(true); };
+  p.querySelector("#ssSave").onclick = () => { const v = p.querySelector("#ssKey").value.trim(); if (v) { lsSet(SYNC_KEY, v); rngSwitch = false; rngAutoAt = 0; } if (!lsGet(SYNC_KEY)) return; closeSheet(); syncFromTally(true); if (v) fbAuto().then(ok => { if (state.ready && !$("#sheetRoot").innerHTML) route(); if (ok) { fetchRangeCoach(false); try { cloudSync(false); } catch(_){} } }); };
+  const cp = p.querySelector("#ssCopy"); if (cp) cp.onclick = async () => { const k = lsGet(SYNC_KEY) || ""; let ok = false;
+    try { await navigator.clipboard.writeText(k); ok = true; } catch(e){ try { const t = document.createElement("textarea"); t.value = k; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0"; document.body.appendChild(t); t.select(); ok = document.execCommand("copy"); t.remove(); } catch(_){} }
+    toast(ok ? "Key copied. Paste it on your other device: Range results › Tally key, or Sync settings." : "Couldn't copy on this device.", 4500); };
   const d = p.querySelector("#ssDel"); if (d) d.onclick = () => { lsSet(SYNC_KEY, null); lsSet(SYNC_LAST, null); closeSheet(); toast("Key removed"); };
 }
 function syncCard(){
@@ -4164,6 +4168,13 @@ function fbAuto(){   // sign in by itself with the Tally key; true when signed i
   return rngAutoBusy;
 }
 async function fbSwitchToTally(oldPw){   // one time: sign in with the old password, then change it to the Tally-key password
+  const typed = String(oldPw || "").trim();
+  if (/^tly-/i.test(typed)) {   // the Tally key from the coach's other device: use it here too (both devices then share one key and one range login)
+    const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("RCFB|range-card|" + typed)));
+    try { await fbSignIn(FB_COACH, "Rc-" + btoa(String.fromCharCode(...b)).replace(/[^A-Za-z0-9]/g, "").slice(0, 32)); }
+    catch(e){ throw new Error(/wrong/.test(e.message) ? "That Tally key isn't the one your other device uses. On the device where range results work: Sync settings › Copy key, then paste it here." : e.message); }
+    lsSet(SYNC_KEY, typed); rngSwitch = false; return "key";
+  }
   const pw = await tallyPw(); if (!pw) throw new Error("Save your Tally key in Sync settings first.");
   await fbSignIn(FB_COACH, oldPw);
   const r = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:update?key=" + FB.key, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({idToken: fbA().id, password: pw, returnSecureToken: true})});
@@ -4639,10 +4650,11 @@ function rangeCard(){
   if (!a && !lsGet(SYNC_KEY)) return `<div class="card" style="gap:10px"><h2>Range results</h2>${intro}
     <p style="margin:0;font-size:14px">Range results use the Tally key. Save it in <b>Sync settings</b> and they connect by themselves.</p></div>`;
   if (!a && rngSwitch) return `<div class="card" style="gap:10px"><h2>Range results</h2>${intro}
-    <p style="margin:0;font-size:14px"><b>One-time switch.</b> Type the current range password once. Range results then connect with your Tally key on every device that has it, with no login.</p>
+    <p style="margin:0;font-size:14px"><b>This device's Tally key is not the one range results use.</b> Your iPad and iPhone need the <b>same</b> Tally key.</p>
+    <ol style="margin:0;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:4px"><li>On the device where range results work: <b>Sync settings › Copy key</b>.</li><li>Paste it below and tap <b>Connect</b>. No password needed.</li></ol>
     <form id="fbIn" class="fields"><input type="email" autocomplete="username" value="${FB_COACH}" hidden>
-      <div class="field full"><label for="fb-p">Current range password (last time)</label><input id="fb-p" type="password" autocomplete="current-password" required></div>
-      <div class="row"><button class="primary" type="submit">Switch to Tally key</button><button class="ghost" id="fbReset" type="button">Forgot it? Email a reset link</button></div><div class="err" id="fbErr" aria-live="polite"></div></form></div>`;
+      <div class="field full"><label for="fb-p">Tally key from your other device (or the current range password)</label><input id="fb-p" type="password" autocomplete="current-password" required></div>
+      <div class="row"><button class="primary" type="submit">Connect</button><button class="ghost" id="fbReset" type="button">Forgot it? Email a reset link</button></div><div class="err" id="fbErr" aria-live="polite"></div></form></div>`;
   if (!a) { if (Date.now() - rngAutoAt > 60000) { rngAutoAt = Date.now(); setTimeout(() => fetchRangeCoach(false), 50); } return `<div class="card" style="gap:10px"><h2>Range results</h2>${intro}
     <p class="muted" style="margin:0;font-size:14px">${navigator.onLine ? "Connecting with your Tally key…" : "Connects with your Tally key when there is internet."}</p></div>`; }
   return `<div class="card" style="gap:10px"><div class="row"><h2>Range results</h2><span class="spacer"></span><span class="label" id="rngInfo">${esc(rngInfo())}</span></div>
@@ -4652,7 +4664,7 @@ function rangeCard(){
 }
 function wireRangeCard(){
   const f = $("#fbIn"); if (f) f.onsubmit = async e => { e.preventDefault(); const b = f.querySelector("button"); b.disabled = true; $("#fbErr").textContent = "";
-    try { await fbSwitchToTally($("#fb-p").value); toast("Done. Range results now use the Tally key"); route(); fetchRangeCoach(true); } catch(x){ $("#fbErr").textContent = x.message; b.disabled = false; } };
+    try { const how = await fbSwitchToTally($("#fb-p").value); toast(how === "key" ? "Connected. This device now uses the same Tally key" : "Done. Range results now use the Tally key", 4000); route(); fetchRangeCoach(true); try { cloudSync && cloudSync(false); } catch(_){} } catch(x){ $("#fbErr").textContent = x.message; b.disabled = false; } };
   const rs = $("#fbReset"); if (rs) rs.onclick = async () => { rs.disabled = true; try { await fbResetMail(); toast("Reset link sent to " + FB_COACH + ". Set a password, then type it here.", 5000); } catch(x){ toast("Couldn't send: " + netErr(x), 3500); rs.disabled = false; } };
   const g = $("#rngGet"); if (g) g.onclick = () => fetchRangeCoach(true);
   const q = $("#rngSquad"); if (q) q.onclick = async () => {
