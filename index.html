@@ -847,32 +847,29 @@ let trFor = null, trSel = null, trCmp = "";
 const TR_PER = [["15","Last 15"],["90","3 months"],["all","All"]];
 const trAgo = s => (Date.now() - new Date((s.date || "") + "T12:00:00").getTime()) / 864e5;
 const trDateOk = s => /^\d{4}-\d{2}-\d{2}$/.test(s.date || "") && Number.isFinite(new Date(s.date + "T12:00:00").getTime());
-const trEv = list => { const k = lsGet("rc-tr-ev") || "all"; const evs = new Set(list.filter(s => discKey(s) === "300-3p").map(evOf)); return evs.size > 1 && (k === "slow" || k === "rapid") ? k : "all"; };
 const trKind = list => { const k = lsGet("rc-tr-kind") || "all"; return k !== "all" && list.some(s => (s.kind || "Practice") === k) ? k : "all"; };
-function trFilter(list, kind, ev = "all"){   // list newest first -> filtered, oldest first
+function trFilter(list, kind){   // list newest first -> filtered, oldest first
   const per = lsGet("rc-tr-per") || "15";
-  let l = list.filter(s => trDateOk(s) && (kind === "all" || (s.kind || "Practice") === kind) && (ev === "all" || evOf(s) === ev));
+  let l = list.filter(s => trDateOk(s) && (kind === "all" || (s.kind || "Practice") === kind));
   if (per === "90") l = l.filter(s => trAgo(s) <= 91); else if (per === "15") l = l.slice(0, 15);
   return l.slice().reverse();
 }
 function coachTrend(sh, scored, PL){
   if (trFor !== sh.id) { trFor = sh.id; trSel = null; trCmp = ""; }
   let pos = lsGet("rc-tr-pos") || "all"; if (pos !== "all" && !PL.some(([k]) => k === pos)) pos = "all";
-  const kind = trKind(scored), per = lsGet("rc-tr-per") || "15", ev = trEv(scored);
-  const twoEv = new Set(scored.filter(s => discKey(s) === "300-3p").map(evOf)).size > 1;
+  const kind = trKind(scored), per = lsGet("rc-tr-per") || "15";   // no Slow/Rapid filter: the shooter's event is set in his details
   const kinds = [...new Set(scored.map(s => s.kind || "Practice"))];
   const dk = scored[0] ? discKey(scored[0]) : null;
   const others = MODE === "coach" ? state.shooters.filter(o => o.id !== sh.id && sessionsFor(o.id).some(s => discKey(s) === dk && !noScore(s))).sort((a,b) => (a.name||"").localeCompare(b.name||"")) : [];
   if (trCmp && !others.some(o => o.id === trCmp)) trCmp = "";
   const cmpSh = trCmp ? state.shooters.find(o => o.id === trCmp) : null;
-  const mine = trFilter(scored, kind, ev);
-  const theirs = cmpSh ? trFilter(sessionsFor(cmpSh.id).filter(s => discKey(s) === dk && !noScore(s)), kind, ev) : [];
+  const mine = trFilter(scored, kind);
+  const theirs = cmpSh ? trFilter(sessionsFor(cmpSh.id).filter(s => discKey(s) === dk && !noScore(s)), kind) : [];
   const val = (s, k) => { const c = calc(s); return k ? c.pos[k]?.avg ?? null : c.avg; };
   const chip = (grp, v, t, on) => `<button type="button" data-tr="${grp}" data-v="${esc(v)}" aria-pressed="${on}">${esc(t)}</button>`;
   const filters = `<div class="trf">
       ${PL.length > 1 ? `<div class="seg">${chip("pos","all","All",pos==="all")}${PL.map(([k,n]) => chip("pos",k,n,pos===k)).join("")}</div>` : ""}
       ${kinds.length > 1 ? `<div class="seg">${chip("kind","all","All types",kind==="all")}${KINDS.filter(([k]) => kinds.includes(k)).map(([k,t]) => chip("kind",k,t,kind===k)).join("")}</div>` : ""}
-      ${twoEv ? `<div class="seg">${chip("ev","all","Slow + Rapid",ev==="all")}${chip("ev","slow","Slow",ev==="slow")}${chip("ev","rapid","Mil Rapid",ev==="rapid")}</div>` : ""}
       <div class="seg">${TR_PER.map(([k,t]) => chip("per",k,t,per===k)).join("")}</div>
       ${others.length ? `<select id="trCmp" aria-label="Compare with another shooter"><option value="">Compare with…</option>${others.map(o => `<option value="${esc(o.id)}" ${o.id === trCmp ? "selected" : ""}>${esc(o.name || o.serviceNo || "?")}</option>`).join("")}</select>` : ""}
     </div>`;
@@ -929,7 +926,7 @@ function wireTrend(v, sh, scored, PL){
   card.querySelectorAll("[data-tr]").forEach(b => b.onclick = () => { lsSet("rc-tr-" + b.dataset.tr, b.dataset.v); trSel = null; redraw(); });
   const cs = card.querySelector("#trCmp"); if (cs) cs.onchange = () => { trCmp = cs.value; trSel = null; redraw(); };
   card.querySelectorAll("[data-tp]").forEach(r => r.addEventListener("click", () => { trSel = trSel === r.dataset.tp ? null : r.dataset.tp; redraw(); }));
-  card.querySelectorAll("[data-trstep]").forEach(b => b.onclick = () => { const m = trFilter(scored, trKind(scored), trEv(scored)), i = m.findIndex(s => s.id === trSel) + Number(b.dataset.trstep); if (m[i]) { trSel = m[i].id; redraw(); } });
+  card.querySelectorAll("[data-trstep]").forEach(b => b.onclick = () => { const m = trFilter(scored, trKind(scored)), i = m.findIndex(s => s.id === trSel) + Number(b.dataset.trstep); if (m[i]) { trSel = m[i].id; redraw(); } });
   const op = card.querySelector("[data-tropen]"); if (op) op.onclick = () => { const d = document.getElementById("sess-" + op.dataset.tropen); if (!d) return;
     d.open = true; d.scrollIntoView({behavior: "smooth", block: "start"}); d.classList.remove("flash"); void d.offsetWidth; d.classList.add("flash"); };
   const go = card.querySelector("[data-trgo]"); if (go) go.onclick = () => { location.hash = "shooter-" + go.dataset.trgo; };
