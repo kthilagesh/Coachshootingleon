@@ -475,8 +475,15 @@ function shGroup(sh){
 const grpRank = k => { const i = GRP_ORDER.indexOf(k); return k === "none" ? 99 : i < 0 ? 50 : i; };
 const dMon = d => { const t = new Date((d || "") + "T12:00:00"); return isNaN(t) ? "" : t.toLocaleDateString(undefined, {day: "numeric", month: "short"}); };
 // range results follow the shooter's event (also the ones already received)
+const sheetEv = s => { const c = String(s?.source?.comp || ""); return /\brapid\b/i.test(c) ? "rapid" : /\bslow\b/i.test(c) ? "slow" : ""; };   // event name the range operator typed on the sheet
 async function alignRangeEvents(){
   if (MODE !== "coach" || !state.db) return;
+  // a shooter whose event isn't set takes it from his newest Range Manager sheet that names Slow or Rapid ("Rapid Event" on the sheet = Military Rapid shooter)
+  for (const sh of state.shooters) {
+    if (sh.event300 === "slow" || sh.event300 === "rapid") continue;
+    const last = state.sessions.filter(x => x.shooterId === sh.id && x.source?.kind === "range" && discKey(x) === "300-3p" && sheetEv(x)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.rngAt || 0) - (a.rngAt || 0))[0];
+    if (last) { try { await state.db.collection("shooters").doc(sh.id).update({event300: sheetEv(last), updatedAt: Date.now()}); sh.event300 = sheetEv(last); } catch(e){} }
+  }
   for (const s of state.sessions.filter(x => x.source?.kind === "range" && discKey(x) === "300-3p")) {
     const sh = shooterById(s.shooterId); if (!sh) continue;
     const ev = shEv(sh); if (evOf(s) !== ev) { try { await state.db.collection("sessions").doc(s.id).update({event: ev, updatedAt: Date.now()}); } catch(e){} }
@@ -4237,7 +4244,7 @@ async function fetchRangeCoach(show){
       await state.db.collection("sessions").doc(id).set(rangeSession(j, sh.id, old)); old ? upd++ : added++; }
     for (const s of state.sessions) if (s.source?.kind === "range" && s.source.rid && !live.has(s.source.rid) && !s.coachRemarks && !s.feedback && !s.syncedAt) await state.db.collection("sessions").doc(s.id).delete();
     lsSet("rc-rng-at", String(Date.now()));
-    setTimeout(() => publishRanks(), 500);   // shooters' rank lists follow new results
+    setTimeout(async () => { try { await alignRangeEvents(); } catch(e){} publishRanks(); }, 500);   // the sheet's Slow/Rapid, then shooters' rank lists follow new results
     const msg = [sq !== null ? `Squad list sent to the range manager (${sq} shooters)` : "", added || upd ? `Range results: ${added} new${upd ? `, ${upd} updated` : ""}${unknown ? ` · ${unknown} for shooters not in your squad` : ""}` : show ? "No new range results" : ""].filter(Boolean).join(" · ");
     if (msg) toast(msg, 4000);
   } catch(e){ if (show) toast("Couldn't get range results: " + netErr(e), 3500); }
