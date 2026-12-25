@@ -89,7 +89,7 @@
       if (!cur) continue;
       cur.pages.push(pn);
       // series panels: title at the panel's top-left corner
-      const titles = items.filter(i => i.s === "Sight" || /^\d+\s+(Kneeling|Prone|Standing)$/.test(i.s));
+      const titles = items.filter(i => i.s === "Sight" || /^\d+\s+(Kneeling|Prone|Standing)$/.test(i.s) || /^\d+-Shots$/i.test(i.s));   // "20-Shots": practice programme without position names
       const rows = [...new Set(titles.map(t => Math.round(t.y)))].sort((a, b) => b - a);
       const circles = await circlesOf(pg, OPS);
       const discs = circles.map((c, k) => ({...c, k})).filter(c => near(c.fill, 191, 8));
@@ -122,6 +122,14 @@
         const pm = t.s.match(/(Kneeling|Prone|Standing)/);
         cur.series.push({sighter: t.s === "Sight", p: pm ? POSW[pm[1]] : null, title: t.s, shots, total, xs, run, rxs, page: pn});
       }
+    }
+    // "N-Shots" panels carry no position: shot numbers start again at 1 for each position; three positions in a 3-position event = Kneeling, Prone, Standing
+    for (const sh of shooters) {
+      const m = sh.series.filter(z => !z.sighter);
+      if (!m.length || m.some(z => z.p) || !m.every(z => /-Shots$/i.test(z.title))) continue;
+      const groups = []; let last = Infinity;
+      for (const z of m) { const first = z.shots.length ? z.shots[0].n : null; if (first !== null && first <= last) groups.push([]); (groups[groups.length - 1] || (groups.push([]), groups[0])).push(z); if (z.shots.length) last = z.shots[z.shots.length - 1].n; }
+      if (groups.length === 3) groups.forEach((g, gi) => g.forEach(z => z.p = ["K", "P", "S"][gi]));
     }
     // tidy: position for sighter blocks = the match position that follows them
     for (const sh of shooters) {

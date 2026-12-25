@@ -1,5 +1,5 @@
 /* Range Manager: opens without signal once installed. Online it always loads the newest version; the saved copy is only for no signal. */
-const CACHE = "range-manager-v5";
+const CACHE = "range-manager-v6";
 const CORE = ["index.html", "manifest.json", "rangepdf.js", "lib/pdf.min.mjs", "lib/pdf.worker.min.mjs", "lib/pdf-lib.min.js", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(f => new Request(f, {cache: "reload"})))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("range-manager-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
