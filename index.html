@@ -42,6 +42,9 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .wrap{max-width:760px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--ink);color:var(--bg)}
 header.top .wrap{display:flex;align-items:center;gap:12px;padding-block:10px}
+.hback{flex:none;display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 10px 0 4px;margin-left:-6px;border-radius:10px;border:1px solid color-mix(in srgb,#fff 35%,transparent);background:color-mix(in srgb,#fff 10%,transparent);color:#fff;font:600 15px var(--body);cursor:pointer}
+.hback[hidden]{display:none}
+.sback{flex:none;display:inline-flex;align-items:center;gap:2px;min-height:40px;padding:0 10px 0 4px;font-weight:600}
 .brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer;background:none;border:0;color:inherit;padding:0;text-align:left;font:inherit}
 .brand svg{flex:none}
 .brand b{font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:.04em;text-transform:uppercase;line-height:1}
@@ -393,6 +396,7 @@ label.btn{cursor:pointer}
 
 <header class="top">
   <div class="wrap">
+    <button type="button" class="hback" id="backBtn" hidden aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Back</span></button>
     <button class="brand" id="homeBtn" aria-label="Back to squad">
       <svg class="emblem" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#fff"/><circle cx="18" cy="18" r="14" fill="none" stroke="#f59e0b" stroke-width="2.5"/><circle cx="18" cy="18" r="10.5" fill="#111827"/><circle cx="18" cy="18" r="7" fill="none" stroke="#3b82f6" stroke-width="2"/><circle cx="18" cy="18" r="3.6" fill="none" stroke="#ec4899" stroke-width="2"/><circle cx="18" cy="18" r="1.4" fill="#ef4444"/><path d="M18 0v7M18 29v7M0 18h7M29 18h7" stroke="#ef4444" stroke-width="2"/></svg>
       <span><b>Range Card</b><small>Rifle · 10m · 50m · 300m</small></span>
@@ -530,7 +534,13 @@ const shooterLabel = sh => sh ? (sh.name || "Unnamed") : "Unknown shooter";
 
 /* ---- routing ---- */
 const me = () => state.shooters.find(s => s.approved) || null;
+let tabHist = [], tabLast = "today", tabGoingBack = false;
+function backBtnState(){ const b = $("#backBtn"); if (!b) return;
+  const atHome = MODE === "coach" ? !location.hash.slice(1).startsWith("shooter-") : (uiTab === "today" || !me());
+  b.hidden = atHome; }
 function route(){
+  if (MODE !== "coach") { if (uiTab !== tabLast) { if (!tabGoingBack) { tabHist.push(tabLast); if (tabHist.length > 20) tabHist.shift(); } tabLast = uiTab; } tabGoingBack = false; }
+  setTimeout(backBtnState, 0);
   if (!state.ready) { drawTabbar(false); return renderSquad(); }
   if (MODE === "coach") { drawTabbar(false); const h = location.hash.slice(1); if (h.startsWith("shooter-")) renderShooter(h.slice(8)); else renderSquad(); return; }
   const m = me();
@@ -588,6 +598,11 @@ function renderJoin(){
   };
 }
 window.addEventListener("hashchange", route);
+$("#backBtn").onclick = () => {
+  if ($("#sheetRoot").innerHTML) return sheetBack();
+  if (MODE === "coach") { if (history.length > 1) history.back(); else location.hash = "squad"; return; }
+  tabGoingBack = true; let t; do { t = tabHist.pop(); } while (t && t === uiTab); uiTab = t || "today"; route(); window.scrollTo(0, 0); };
+window.addEventListener("hashchange", () => setTimeout(backBtnState, 0));
 $("#homeBtn").onclick = () => { flowResume = null; $("#sheetRoot").innerHTML = ""; if (MODE === "coach") location.hash = "squad"; else uiTab = "today"; route(); };
 $("#logBtn").onclick = () => { const h = location.hash.slice(1); openLogFlow(MODE === "coach" && h.startsWith("shooter-") ? h.slice(8) : null); };
 
@@ -1002,7 +1017,19 @@ function closeSheet(){ $("#sheetRoot").innerHTML = ""; if (flowResume){ const f 
 function sheet(html){
   $("#sheetRoot").innerHTML = `<div class="sheet" id="sheetBg"><div class="panel" role="dialog" aria-modal="true">${html}</div></div>`;
   $("#sheetBg").addEventListener("click", e => { if (e.target.id==="sheetBg" && !$("#sheetRoot .panel.flow")) closeSheet(); });
-  return $("#sheetRoot .panel");
+  const p = $("#sheetRoot .panel"), bb = `<button type="button" class="ghost sback" data-sback aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button>`;
+  const head = [...p.children].find(c => c.classList?.contains("row") && c.querySelector("h2,h3"));
+  if (head) head.insertAdjacentHTML("afterbegin", bb); else p.insertAdjacentHTML("afterbegin", `<div class="row">${bb}</div>`);
+  p.querySelector("[data-sback]").onclick = sheetBack;
+  setTimeout(backBtnState, 0);
+  return p;
+}
+function sheetBack(){   // the page's own way out (its Close / Cancel / Done button), so nothing typed is lost; otherwise just close it
+  const p = $("#sheetRoot .panel"); if (!p) return;
+  const own = [...p.querySelectorAll("button")].find(b => !b.hasAttribute("data-sback") && /^(close|cancel|done|back|✕|×)$/i.test(b.textContent.trim()) && b.closest(".row") === p.querySelector("[data-sback]")?.closest(".row"));
+  if (own) return own.click();
+  if (p.classList.contains("flow") && !flowResume) return closeFlow();
+  closeSheet();
 }
 function lightbox(id, cap){
   const d = document.createElement("div"); d.className="light";
@@ -2817,7 +2844,7 @@ function showUpdateBar(){
 }
 /* ---- what's new: shown once after an update ---- */
 const APP_VERSION = "2026-12-25b";   // What's new text version: change only when there is something to announce
-const APP_BUILD = 31;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
+const APP_BUILD = 32;               // raise by 1 with every SHOOTER app publish (RC Coach compares against it); shooters' sessions report it to RC Coach
 // one line per change, shown once after an update (not to brand-new users)
 const WHATS_NEW = {
   shooter: ["<b>New name and icon: Blazing Sword Marksman.</b> Your records, results and squad rank are the same as before.",
