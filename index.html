@@ -4443,12 +4443,109 @@ function reviewHtml(){
       <span class="muted" style="font-size:13px">Add the missing detail to the shooter so their results reach them.</span></div>` : "";
   const rels = {}; for (const x of rngReview) if (x.at > Date.now() - 45 * 864e5 || x.st === "check") (rels[x.rel] ||= []).push(x);
   const relH = Object.keys(rels).length ? `<details class="more"><summary>Uploads from the range (${Object.keys(rels).length} relay${Object.keys(rels).length === 1 ? "" : "s"}, last 45 days)</summary>
-    <div style="display:flex;flex-direction:column;gap:12px;padding-top:10px">${Object.entries(rels).sort((a, b) => b[0].localeCompare(a[0])).map(([rel, xs]) => { const k = xs[0].j.k || "Match";
-      return `<div class="rvrel"><div class="row" style="gap:8px"><b style="flex:1">${esc(rel)}</b><select data-rvkind="${esc(rel)}" aria-label="Type of session">${RV_KIND.map(([v, t]) => `<option value="${v}" ${v === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+    <div style="display:flex;flex-direction:column;gap:12px;padding-top:10px"><div class="row"><button class="ghost" type="button" id="rvDays" style="flex:1;min-height:48px">Scoreboard for chosen days…</button></div>${Object.entries(rels).sort((a, b) => b[0].localeCompare(a[0])).map(([rel, xs]) => { const k = xs[0].j.k || "Match";
+      return `<div class="rvrel"><div class="row" style="gap:8px;flex-wrap:wrap"><b style="flex:1 1 100%">${esc(rel)}</b><button class="ghost" type="button" data-rvboard="${esc(rel)}">Scoreboard</button><span class="spacer"></span><select data-rvkind="${esc(rel)}" aria-label="Type of session">${RV_KIND.map(([v, t]) => `<option value="${v}" ${v === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
         ${xs.sort((a, b) => (+a.j.lane) - (+b.j.lane)).map(x => `<div class="rvlane"><span>Lane ${esc(x.j.lane)} · ${esc(x.j.sn || "no name")} · <b class="num">${esc(x.j.total)}</b></span>
           <span class="${x.st === "check" ? "amber" : x.st === "gone" ? "muted" : "okt"}">${x.st === "sent" ? "✓ " + esc(x.j.n) : x.st === "assigned" ? "✓ " + esc(x.j.n) + (x.by === "range" ? " (chosen at the range)" : " (by you)") : x.st === "check" ? "With the range manager" : /^Same result uploaded twice/.test(x.why) ? "Repeat (sheet uploaded twice)" : rvMain(x.j).some(z => (z.sh || []).length) ? "Not our shooter" : "Empty lane"}</span>
           ${x.st === "sent" || x.st === "assigned" ? `<button class="linkbtn" type="button" data-rvback="${esc(x.rid)}">Wrong shooter?</button>` : x.st === "gone" && rvMain(x.j).some(z => (z.sh || []).length) && !/^Same result uploaded twice/.test(x.why) ? `<button class="linkbtn" type="button" data-rvput="${esc(x.rid)}">Put back</button>` : ""}</div>`).join("")}</div>`; }).join("")}</div></details>` : "";
   return chk + cantH + relH;
+}
+
+/* RC Coach: scoreboard picture of a relay or a whole range day, to share on WhatsApp */
+const boardRows = xs => xs.filter(x => (x.st === "sent" || x.st === "assigned") && !isTestSh(state.shooters.find(q => normId(q.serviceNo) === normId(x.j.i)))).map(x => { const pos = {K: 0, P: 0, S: 0}, has = {};
+    for (const z of rvMain(x.j)) if (z.p) { pos[z.p] += Number(z.t) || 0; has[z.p] = 1; }
+    const sh = shooterById(state.shooters.find(q => normId(q.serviceNo) === normId(x.j.i))?.id || "") || null;
+    return {n: x.j.n || sh?.name || x.j.sn || "", id: x.j.i || "", lane: x.j.lane, relay: x.j.relay, time: x.j.time, K: has.K ? pos.K : null, P: has.P ? pos.P : null, S: has.S ? pos.S : null,
+      tot: Number(x.j.total) || 0, x: Number(x.j.xs) || 0, ev: has.P && !has.K && !has.S ? "prone" : sh ? shEv(sh) : /rapid/i.test(x.j.comp || "") ? "rapid" : "slow", comp: x.j.comp || "", club: x.j.club || "", d: x.j.d}; })
+  .sort((a, b) => b.tot - a.tot || b.x - a.x);
+let boardImg = null;
+async function boardImage(o){   // o: {title, sub, sub2, groups:[{label, rows}], foot}
+  try { await Promise.all(['700 40px "Barlow Condensed"', '600 30px "IBM Plex Sans"', '500 20px "IBM Plex Mono"'].map(f => document.fonts.load(f))); } catch(e){}
+  if (!boardImg) { boardImg = new Image(); boardImg.src = "emblem-720.jpg"; try { await boardImg.decode(); } catch(e){ boardImg = null; } }
+  const W = 1080, rowH = 108, lab = o.groups.length > 1 || o.groups.some(gr => gr.label), H = 236 + o.groups.reduce((a, gr) => a + (lab ? 54 : 0) + 66 + gr.rows.length * rowH + 30, 0) + 100 + 40 + 50;
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  const bg = g.createLinearGradient(0, 0, W * .6, H); bg.addColorStop(0, "#3b0808"); bg.addColorStop(.6, "#1a0404"); bg.addColorStop(1, "#1a0404"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  if (boardImg) { g.save(); rr(52, 48, 150, 150, 24); g.clip(); g.drawImage(boardImg, 52, 48, 150, 150); g.restore(); }
+  const tx = boardImg ? 232 : 52, fit = (t, f, max) => { g.font = f; let s = String(t); while (g.measureText(s).width > max && s.length > 3) s = s.slice(0, -2) + "…"; return s; };
+  g.textBaseline = "alphabetic"; g.fillStyle = "#f5c542"; g.fillText(fit(o.title.toUpperCase(), '700 64px "Barlow Condensed"', W - tx - 52), tx, 108);
+  g.fillStyle = "#fff"; g.fillText(fit(o.sub, '600 30px "IBM Plex Sans"', W - tx - 52), tx, 152);
+  g.fillStyle = "#f3d9b1"; g.fillText(fit(o.sub2.toUpperCase(), '500 22px "IBM Plex Mono"', W - tx - 52), tx, 190);
+  let y = 236; const cols = [[72, "#", "l"], [172, "Shooter", "l"], [538, "K", "r"], [672, "P", "r"], [806, "S", "r"], [948, "Total", "r"], [1008, "X", "r"]];
+  for (const gr of o.groups) {
+    if (lab) { g.fillStyle = "#f5c542"; g.font = '700 40px "Barlow Condensed"'; g.fillText(gr.label.toUpperCase(), 52, y + 34); y += 54; }
+    const th = 66, tH = th + gr.rows.length * rowH; g.fillStyle = "#fff"; rr(52, y, W - 104, tH, 18); g.fill();
+    g.save(); rr(52, y, W - 104, tH, 18); g.clip(); g.fillStyle = "#f4f1ea"; g.fillRect(52, y, W - 104, th);
+    g.font = '600 22px "IBM Plex Mono"'; g.fillStyle = "#6b6b78"; for (const [cx, t, al] of cols) { g.textAlign = al === "r" ? "right" : "left"; g.fillText(t, cx, y + 42); }
+    const best = {K: Math.max(...gr.rows.map(q => q.K ?? -1)), P: Math.max(...gr.rows.map(q => q.P ?? -1)), S: Math.max(...gr.rows.map(q => q.S ?? -1))};
+    gr.rows.forEach((q, i) => { const ry = y + th + i * rowH;
+      if (i === 0) { g.fillStyle = "#fff6dc"; g.fillRect(52, ry, W - 104, rowH); }
+      g.fillStyle = "#e6e1d6"; g.fillRect(52, ry, W - 104, 1.5);
+      g.textAlign = "left"; g.fillStyle = "#9a1b1b"; g.font = '700 36px "Barlow Condensed"'; g.fillText(String(i + 1), 72, ry + 62);
+      g.fillStyle = "#14141a"; g.fillText(fit(q.n, '600 32px "IBM Plex Sans"', 292), 172, ry + 52);
+      g.fillStyle = "#8a8a96"; g.fillText(fit([q.when || "", q.relay && o.showRelay ? "Relay " + q.relay : "", "Lane " + q.lane, q.id && !q.when ? "ID " + q.id : ""].filter(Boolean).join(" · "), '500 19px "IBM Plex Mono"', 340), 172, ry + 84);
+      g.textAlign = "right";
+      for (const [k, cx] of [["K", 538], ["P", 672], ["S", 806]]) { const v = q[k]; const top = v !== null && v === best[k] && gr.rows.length > 1;
+        g.font = (top ? '600 ' : '500 ') + '28px "IBM Plex Mono"'; g.fillStyle = top ? "#9a6a00" : "#3a3a46"; g.fillText(v === null ? "–" : String(v), cx, ry + 64); }
+      g.fillStyle = "#14141a"; g.font = '700 46px "Barlow Condensed"'; g.fillText(String(q.tot), 948, ry + 68);
+      g.font = '600 30px "IBM Plex Sans"'; g.fillText(String(q.x), 1008, ry + 66); });
+    g.restore(); g.textAlign = "left"; y += tH + 30;
+  }
+  const all = o.groups.flatMap(gr => gr.rows), avg = all.length ? Math.round(all.reduce((a, q) => a + q.tot, 0) / all.length * 10) / 10 : 0;
+  const bestOf = k => { const q = all.filter(z => z[k] !== null).sort((a, b) => b[k] - a[k])[0]; return q ? `${q[k]} · ${q.n}` : "–"; };
+  const boxes = [["Average", String(avg)], ["Best kneeling", bestOf("K")], ["Best standing", bestOf("S")]], bw = (W - 104 - 36) / 3;
+  boxes.forEach(([l, v], i) => { const bx = 52 + i * (bw + 18); g.fillStyle = "rgba(255,255,255,.08)"; rr(bx, y, bw, 100, 14); g.fill(); g.strokeStyle = "rgba(255,255,255,.18)"; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = "#f3d9b1"; g.font = '500 18px "IBM Plex Mono"'; g.fillText(l.toUpperCase(), bx + 18, y + 34, bw - 36);
+    g.fillStyle = "#f5c542"; g.fillText(fit(v, '700 40px "Barlow Condensed"', bw - 36), bx + 18, y + 80); g.font = '500 18px "IBM Plex Mono"'; });
+  y += 140; g.fillStyle = "#f3d9b1"; g.font = '500 20px "IBM Plex Mono"'; g.fillText("BLAZING SWORD MARKSMAN", 52, y); g.textAlign = "right"; g.fillText((o.foot || "Range results · Megalink").toUpperCase(), W - 52, y);
+  return c;
+}
+async function showBoard(o, fileName){
+  if (!o.groups.some(gr => gr.rows.length)) return toast("No results sent to shooters yet for this.");
+  toast("Making the scoreboard…");
+  const c = await boardImage(o), blob = await new Promise(res => c.toBlob(res, "image/png")), url = URL.createObjectURL(blob), file = new File([blob], fileName, {type: "image/png"});
+  const p = sheet(`<div class="row"><h2>Scoreboard</h2><span class="spacer"></span><button class="ghost" id="sbx">Close</button></div>
+    <img src="${url}" alt="Scoreboard" style="width:100%;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.25)">
+    <div class="row"><button class="primary" id="sbShare" style="flex:1;min-height:52px;font-size:17px">Share on WhatsApp</button><a class="btn" id="sbSave" href="${url}" download="${esc(fileName)}" style="text-decoration:none">Save picture</a></div>
+    <p class="muted" style="margin:0;font-size:13px">Share opens your phone's share screen: choose WhatsApp, then the squad group. Only results already sent to shooters are on it.</p>`);
+  p.querySelector("#sbx").onclick = () => { closeSheet(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
+  p.querySelector("#sbShare").onclick = async () => {
+    try { if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file], title: o.title, text: `${o.title} · ${o.sub}`}); return; } } catch(e){ if (e && e.name === "AbortError") return; }
+    p.querySelector("#sbSave").click(); toast("Picture saved. Send it from WhatsApp: attach › Gallery.", 4500); };
+}
+function relayBoard(rel){ const xs = rngReview.filter(x => x.rel === rel), rows = boardRows(xs); if (!xs.length) return;
+  const j = xs[0].j, comp = j.comp || "", n = rows.length;
+  return showBoard({title: `Relay ${j.relay} · Scoreboard`, sub: `${fmtDate(rngDate(j.d))} · ${j.time || ""} · ${comp || "300m"}`.replace(/ · $/, ""),
+    sub2: [j.club ? j.club + " range" : "", `${n} shooter${n === 1 ? "" : "s"}`].filter(Boolean).join(" · "), groups: [{label: "", rows}]}, `Relay${j.relay}_${rngDate(j.d)}.png`);
+}
+const dateLabel = days => { const d = [...days].sort(), f = x => new Date(x + "T00:00:00");
+  if (d.length === 1) return fmtDate(d[0]);
+  const same = d.every(x => x.slice(0, 7) === d[0].slice(0, 7)), y = d[0].slice(0, 4);
+  return same ? d.map(x => String(f(x).getDate())).join(", ") + " " + f(d[0]).toLocaleDateString(undefined, {month: "short"}) + " " + y
+              : d.map(x => f(x).toLocaleDateString(undefined, {day: "numeric", month: "short"})).join(", ") + " " + d[d.length - 1].slice(0, 4); };
+function datesBoard(days, matchOnly){   // several range days together (a match fired over 2 days): each shooter once, with his best; Slow and Military Rapid ranked separately
+  const set = new Set(days), xs = rngReview.filter(x => set.has(rngDate(x.j.d)) && (!matchOnly || (x.j.k || "Match") === "Match")), rows = boardRows(xs), best = new Map();
+  for (const q of rows) { const k = (normId(q.id) || q.n) + "|" + (q.ev === "prone" ? "prone" : "3p"); if (!best.has(k) || best.get(k).tot < q.tot || (best.get(k).tot === q.tot && best.get(k).x < q.x)) best.set(k, q); }
+  const list = [...best.values()].sort((a, b) => b.tot - a.tot || b.x - a.x), sl = list.filter(q => q.ev !== "rapid" && q.ev !== "prone"), rp = list.filter(q => q.ev === "rapid"), pr = list.filter(q => q.ev === "prone");
+  const groups = [sl.length ? {label: "300m 3P · Slow event", rows: sl} : null, rp.length ? {label: "300m 3P · Military Rapid event", rows: rp} : null, pr.length ? {label: "300m Prone", rows: pr} : null].filter(Boolean);
+  const relays = new Set(xs.map(x => rngDate(x.j.d) + "|" + x.j.relay)).size, many = days.length > 1;
+  for (const q of list) q.when = many ? new Date(rngDate(q.d) + "T00:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"}) : "";
+  return showBoard({title: many ? "Match · Scoreboard" : "Range day · Scoreboard", sub: dateLabel(days) + (matchOnly ? " · Matches" : ""),
+    sub2: `${days.length > 1 ? days.length + " days · " : ""}${relays} relay${relays === 1 ? "" : "s"} · ${new Set(list.map(q => normId(q.id) || q.n)).size} shooter${new Set(list.map(q => normId(q.id) || q.n)).size === 1 ? "" : "s"}${xs[0]?.j.club ? " · " + xs[0].j.club + " range" : ""}`,
+    groups, showRelay: true, foot: many ? "Best result of each shooter" : ""}, `Scoreboard_${[...days].sort().join("_")}.png`);
+}
+function pickBoardDays(){   // coach chooses the range days to put on one scoreboard
+  const days = [...new Set(rngReview.filter(x => x.st === "sent" || x.st === "assigned").map(x => rngDate(x.j.d)))].sort().reverse().slice(0, 30);
+  if (!days.length) return toast("No range results sent to shooters yet.");
+  const cnt = d => { const xs = rngReview.filter(x => rngDate(x.j.d) === d && (x.st === "sent" || x.st === "assigned")); return [new Set(xs.map(x => x.j.relay)).size, xs.length]; };
+  const p = sheet(`<div class="row"><h2>Scoreboard: choose the days</h2><span class="spacer"></span><button class="ghost" id="pbx">Close</button></div>
+    <p class="muted" style="margin:0;font-size:14px">Tick every day of the match (for example both days when the squad fires over two days). Each shooter appears once, with his best result from those days.</p>
+    <div style="display:flex;flex-direction:column;gap:6px">${days.map((d, i) => { const [r, n] = cnt(d); return `<label class="pbday" style="display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer"><input type="checkbox" value="${esc(d)}" ${i === 0 ? "checked" : ""} style="width:22px;height:22px"><span style="flex:1"><b>${esc(fmtDate(d))}</b><br><span class="muted" style="font-size:13px">${r} relay${r === 1 ? "" : "s"} · ${n} result${n === 1 ? "" : "s"}</span></span></label>`; }).join("")}</div>
+    <label style="display:flex;align-items:center;gap:10px;font-size:14px"><input type="checkbox" id="pbMatch" checked style="width:20px;height:20px">Matches only (leave out relays set to Training or Selection)</label>
+    <div class="row"><button class="primary" id="pbGo" style="flex:1;min-height:50px">Make scoreboard</button></div>`);
+  p.querySelector("#pbx").onclick = closeSheet;
+  p.querySelector("#pbGo").onclick = () => { const sel = [...p.querySelectorAll('.pbday input:checked')].map(i => i.value);
+    if (!sel.length) return toast("Tick at least one day"); datesBoard(sel, p.querySelector("#pbMatch").checked); };
 }
 function wireReview(){
   const act = async (b, fn, done) => { if (b.disabled) return; b.disabled = true; try { await fn(); try { await loadReview(await fbToken()); } catch(e){} toast(done, 3000); route(); setTimeout(() => fetchRangeCoach(false), 300); } catch(e){ toast("Couldn't do that: " + netErr(e), 3500); b.disabled = false; } };
@@ -4469,6 +4566,8 @@ function wireReview(){
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Tap again: put back for the range manager"; return; }
     const rv = rngReview.find(x => x.rid === b.dataset.rvput); if (!rv) return;
     act(b, async () => fsPatch("review/" + rv.rid, {j: JSON.stringify(rv.j), st: "check", to: "", key: "", why: "Put back by the coach: choose the shooter.", cand: JSON.stringify(rv.cand), rel: rv.rel, at: Date.now()}, await fbToken()), "Put back. The range manager will choose the shooter"); });
+  document.querySelectorAll("[data-rvboard]").forEach(b => b.onclick = () => relayBoard(b.dataset.rvboard));
+  { const b = document.querySelector("#rvDays"); if (b) b.onclick = pickBoardDays; }
   document.querySelectorAll("[data-rvkind]").forEach(s => s.onchange = () => {
     act(s, () => setRelayKind(s.dataset.rvkind, s.value), "Relay changed to " + s.options[s.selectedIndex].text + " for every shooter"); });
 }
