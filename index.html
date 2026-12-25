@@ -4257,9 +4257,9 @@ function rvSure(j, shs){   // the one squad shooter this result certainly belong
   const main = rvMain(j); if (!main.some(z => (z.sh || []).length)) return null;
   if (main.reduce((a, z) => a + (Number(z.t) || 0), 0) !== Number(j.total)) return null;   // sheet does not add up
   if (!j.sn) return null;
-  const toks = new Set(); for (const f of [j.sn, j.club, j.unit]) for (const t of String(f || "").split(/[\s,;:()\/]+/)) { const n = normId(t); if (n.length >= 3 && /\d/.test(n)) toks.add(n); }
+  const toks = new Set(); for (const f of [j.sn, j.club, j.unit]) for (const t of String(f || "").split(/[\s,;:()\/.#-]+/)) for (const n of [normId(t), normId(t).replace(/^ID(NO)?/, "")]) if (n.length >= 3 && /\d/.test(n)) toks.add(n);
   const idHits = shs.filter(sh => toks.has(normId(sh.serviceNo)));
-  if (idHits.length === 1) return rvNameFits(j.sn, idHits[0].name) ? idHits[0] : null;   // ID printed: the name must fit too
+  if (idHits.length === 1) return idHits[0];   // the shooter's ID No on the sheet decides, even if the name is spelled differently (same rule as the Range Manager page)
   if (idHits.length > 1) return null;
   const exact = shs.filter(sh => rvSameName(j.sn, sh.name));
   if (exact.length !== 1) return null;   // not in the list, or two shooters with this name

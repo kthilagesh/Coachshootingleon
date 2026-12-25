@@ -484,9 +484,9 @@ function matchName(sheetName){   // {sure: id} | {near: [ids]} | {same: [ids]} |
 const shooterOf = id => squad.find(s => s.id === id);
 const nId = v => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 function idOnSheet(r){   // a squad shooter whose ID No is printed on the sheet (name, club or unit line)
-  const toks = new Set(); for (const f of [r.name, r.club, r.unit]) for (const t of String(f || "").split(/[\s,;:()\/]+/)) { const n = nId(t); if (n.length >= 3 && /\d/.test(n)) toks.add(n); }
+  const toks = new Set(); for (const f of [r.name, r.club, r.unit]) for (const t of String(f || "").split(/[\s,;:()\/.#-]+/)) for (const n of [nId(t), nId(t).replace(/^ID(NO)?/, "")]) if (n.length >= 3 && /\d/.test(n)) toks.add(n);   // "0007", "ID0007", "ID No 0007"
   const hits = squad.filter(s => toks.has(nId(s.id)));
-  return hits.length === 1 ? hits[0] : null;
+  return hits.length === 1 ? hits[0] : hits.length > 1 ? {multi: hits} : null;   // two squad IDs on one sheet: the range manager decides
 }
 function nameFits(sheetName, s){   // same name (any order) or one letter off
   const a = norm(sheetName), b = norm(s.name); if (!a.length || !b.length) return false;
@@ -502,8 +502,8 @@ function decide(group){   // all lanes of one relay
     else if (sum !== r.total) l.why = `The series add up to ${sum}, but the sheet's total says ${r.total}.`;
     else if (!r.name) l.why = "No name on the sheet.";
     else if (!squadOk) l.why = "Squad list not available.";
-    else if (idHit && nameFits(r.name, idHit)) l.to = idHit.id;   // ID No and name both match
-    else if (idHit) { l.cand = [idHit.id]; l.why = `ID ${idHit.id} on the sheet is ${idHit.name}, but the name on the sheet is “${r.name}”.`; }
+    else if (idHit?.multi) { l.cand = idHit.multi.map(s => s.id); l.why = `IDs of ${nameList(l.cand)} are both on the sheet.`; }
+    else if (idHit) l.to = idHit.id;   // the shooter's ID No on the sheet decides, even if the name is spelled differently (coach's rule, 25 Dec)
     else if (!m) l.why = `“${r.name}” is not in the squad list.`;
     else if (m.same) { l.cand = m.same; l.why = `${m.same.length} shooters in the squad are named “${r.name}”.`; }
     else if (m.near) { l.cand = m.near; l.why = `“${r.name}” is close to ${nameList(m.near)}, but not the same.`; }
@@ -531,7 +531,8 @@ function wSure(w){   // same rules as an upload: ID No and name, or one exact na
   if (!main.some(z => (z.sh || []).length) || !j.sn || /^Taken back/.test(w.why)) return null;
   if (main.reduce((a, z) => a + (Number(z.t) || 0), 0) !== Number(j.total)) return null;
   const idHit = idOnSheet({name: j.sn, club: j.club, unit: j.unit});
-  if (idHit) return nameFits(j.sn, idHit) ? idHit : null;
+  if (idHit?.multi) return null;
+  if (idHit) return idHit;   // ID No on the sheet decides
   const m = matchName(j.sn); return m && m.sure ? shooterOf(m.sure) : null;
 }
 async function relayHas(w, sq){   // this shooter already has a result in the same relay?
