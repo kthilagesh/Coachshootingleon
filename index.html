@@ -2523,14 +2523,14 @@ function shotOrderCard(ss){
   if (!seqs.length) return "";
   const L = Math.max(...seqs.map(q => q.length)), rows = [];
   for (let i=0;i<L;i++){ const v = seqs.map(q => q[i]).filter(x => x !== undefined); if (v.length) rows.push([i+1, v.reduce((a,b)=>a+b,0)/v.length, v.length]); }
-  const all = rows.reduce((a,r)=>a+r[1],0)/rows.length;
+  const all = rows.reduce((a,r)=>a+r[1],0)/rows.length, lo = Math.min(7, Math.floor(Math.min(...rows.map(r => r[1])))), span = 10.9 - lo;   // scale starts lower when a shot number averages under 7, so every bar shows
   const first = seqs.flatMap(q => q.slice(0,3)), last = seqs.flatMap(q => q.slice(-3));
   const fa = first.reduce((a,b)=>a+b,0)/first.length, la = last.reduce((a,b)=>a+b,0)/last.length;
   const note = la < fa - 0.15 ? `Scores drop towards the end of a series (first 3 shots ${fa.toFixed(2)}, last 3 ${la.toFixed(2)}). Look at fatigue, hold and breathing late in the series.`
     : fa < la - 0.15 ? `Slow start: the first 3 shots average ${fa.toFixed(2)} against ${la.toFixed(2)} for the last 3. Look at the settling-in routine.` : `Even through the series (first 3 shots ${fa.toFixed(2)}, last 3 ${la.toFixed(2)}).`;
   return `<div class="card"><div class="row"><h2>By shot number</h2><span class="spacer"></span><span class="label">${seqs.length} plotted series</span></div>
-    <div class="posbars">${rows.map(([i,v]) => `<div class="posbar"><span class="num" style="font-size:12px">${i}</span><div class="track"><div class="fill" style="width:${Math.max(0,(v-7)/3.9*100)}%;background:var(${v < all - 0.2 ? "--accent" : "--p"})"></div></div><span class="num" style="text-align:right">${v.toFixed(2)}</span></div>`).join("")}</div>
-    <p style="margin:0;font-size:14px">${note}</p><p class="label" style="margin:0">Decimal average per shot · bar scale 7.0 – 10.9 · from shots plotted on the target</p></div>`;
+    <div class="posbars">${rows.map(([i,v]) => `<div class="posbar"><span class="num" style="font-size:12px">${i}</span><div class="track"><div class="fill" style="width:${Math.max(2,(v-lo)/span*100)}%;background:var(${v < all - 0.2 ? "--accent" : "--p"})"></div></div><span class="num" style="text-align:right">${v.toFixed(2)}</span></div>`).join("")}</div>
+    <p style="margin:0;font-size:14px">${note}</p><p class="label" style="margin:0">Decimal average per shot · bar scale ${lo.toFixed(1)} – 10.9 · from shots plotted on the target</p></div>`;
 }
 
 /* ---- reminder: sessions not yet sent to the coach ---- */
@@ -3087,7 +3087,7 @@ function coachAnalysis(ss){
 let anCat = null;   // read from storage when the Analysis tab first opens
 const AN_CATS = [["live", "Live prac"], ["group", "Grouping prac"], ["match", "Matches"]];
 const isLiveS = s => (s.kind || "Practice") === "Practice" && !noScore(s) && calc(s).avg !== null;
-const isRMatchS = s => s.source?.kind === "range" && s.kind === "Match" && !noScore(s) && calc(s).avg !== null;   // Range Manager matches only (as the merit list)
+const isRMatchS = s => s.source?.kind === "range" && s.kind === "Match" && String(s.date || "") >= MERIT_FROM && !noScore(s) && calc(s).avg !== null;   // Range Manager matches from the merit start date (as the merit list)
 function squadAnalysis(shooters){
   if (MODE !== "coach" || !shooters.length) return "";
   if (anCat === null) anCat = lsGet("rc-an-cat") || "live";
@@ -3104,10 +3104,10 @@ function squadAnalysis(shooters){
       <td class="num">${r.w} / ${r.wShots}</td><td class="num">${r.m4} / ${r.m4Shots}</td><td class="num ${r.idle === null || r.idle >= 14 ? "warnt" : r.idle >= 7 ? "amber" : ""}">${r.lastD ? esc(dShort(r.lastD)) + (r.idle >= 7 ? `<br><small>${r.idle} days</small>` : "") : "never"}</td></tr>`).join("")}</tbody></table></div>`;
   const idle7 = loadRows.filter(r => r.idle === null || r.idle >= 7).length;
   const loadCard = anaCard("Training load", idle7 ? `${idle7} not shot in 7 days` : "all active", `${load}<p class="anan">All sessions. Sessions / shots fired, sighters and dry-practice calls included. Amber = 7 days or more without a session, red = 14 or more.</p>`);
-  const TITLE = {live: ["Live prac", "average per shot"], group: ["Grouping prac", "group size · smaller is better"], match: ["Matches", "Range Manager results · out of 600"]}[cat];
+  const TITLE = {live: ["Live prac", "average per shot"], group: ["Grouping prac", "group size · smaller is better"], match: ["Matches", "Range Manager results from " + meritFromTxt() + " · out of 600"]}[cat];
   const counts = {}; for (const s of state.sessions) if (ids.has(s.shooterId) && inCat(s)) counts[grpKey(s)] = (counts[grpKey(s)] || 0) + 1;
   const discs = Object.keys(counts).sort((a,b) => grpRank(a) - grpRank(b) || counts[b] - counts[a]);
-  if (!discs.length) return tabs + anaCard(TITLE[0], "", `<p class="muted" style="margin:0">${cat === "live" ? "No live practice sessions with scores yet." : cat === "group" ? "No grouping practice sessions yet." : "No Range Manager match results yet."}</p>`) + loadCard;
+  if (!discs.length) return tabs + anaCard(TITLE[0], "", `<p class="muted" style="margin:0">${cat === "live" ? "No live practice sessions with scores yet." : cat === "group" ? "No grouping practice sessions yet." : "No Range Manager match results since " + meritFromTxt() + " yet."}</p>`) + loadCard;
   let dk = lsGet("rc-sq-disc"); if (dk === "300-3p") dk = "300-3p:slow"; if (!discs.includes(dk)) dk = discs[0];
   const evSh = shooters.filter(sh => shGroup(sh) === dk || sessionsFor(sh.id).some(s => grpKey(s) === dk && inCat(s)));
   const mine = sh => sessionsFor(sh.id).filter(s => grpKey(s) === dk && inCat(s));   // newest first
@@ -3144,7 +3144,7 @@ function squadAnalysis(shooters){
     const d = v => v ? `<br><small class="muted">${esc(dMon(v))}</small>` : "";
     cols = [["best", "Best", -1, r => r.best === null ? "–" : `<b>${fmtNum(r.best)}</b>${d(r.bestD)}`], ["last", "Last", -1, r => r.last === null ? "–" : fmtNum(r.last) + d(r.lastD)],
       ["avg3", "Avg 3", -1, r => r.avg3 === null ? "–" : r.avg3.toFixed(1)], ["n", "Matches", -1, r => String(r.n)], ["sd", "Steady", 1, r => r.sd === null ? "–" : "±" + r.sd.toFixed(1)]];
-    note = "Match results uploaded by the Range Manager only (relays set to Training or Selection left out). Best = highest total, as the merit list. Avg 3 = average of the last 3 matches. Steady = spread of the last 5 totals in points (lower is steadier).";
+    note = "Match results uploaded by the Range Manager from " + meritFromTxt() + " only, as the merit list (relays set to Training or Selection left out). Best = highest total, as the merit list. Avg 3 = average of the last 3 matches. Steady = spread of the last 5 totals in points (lower is steadier).";
   }
   let [sk, sdir] = (lsGet(sortKey) || defSort).split(":"); sdir = Number(sdir) || -1;
   const val = (r, k) => k === "name" ? (r.sh.name || "").toLowerCase() : r[k] ?? null;
