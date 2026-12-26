@@ -4469,7 +4469,8 @@ async function boardImage(o, scale = 1){   // o: {title, sub, sub2, groups:[{lab
   if (boardImg) { g.save(); rr(52, 48, 150, 150, 24); g.clip(); g.drawImage(boardImg, 52, 48, 150, 150); g.restore(); }
   const tx = boardImg ? 232 : 52, fit = (t, f, max) => { g.font = f; let s = String(t); while (g.measureText(s).width > max && s.length > 3) s = s.slice(0, -2) + "…"; return s; };
   g.textBaseline = "alphabetic"; g.fillStyle = "#f5c542"; g.fillText(fit(o.title.toUpperCase(), '700 64px "Barlow Condensed"', W - tx - 52), tx, 108);
-  g.fillStyle = "#fff"; g.fillText(fit(o.sub, '600 30px "IBM Plex Sans"', W - tx - 52), tx, 152);
+  g.fillStyle = "#fff"; { let fs = 30; g.font = `600 ${fs}px "IBM Plex Sans"`; while (fs > 20 && g.measureText(o.sub).width > W - tx - 52) { fs -= 1; g.font = `600 ${fs}px "IBM Plex Sans"`; }   // long list of dates: smaller type before cutting
+    g.fillText(fit(o.sub, `600 ${fs}px "IBM Plex Sans"`, W - tx - 52), tx, 152); }
   g.fillStyle = "#f3d9b1"; g.fillText(fit(o.sub2.toUpperCase(), '500 22px "IBM Plex Mono"', W - tx - 52), tx, 190);
   let y = 236; const cols = [[72, "#", "l"], [172, "Shooter", "l"], [538, "K", "r"], [672, "P", "r"], [806, "S", "r"], [948, "Total", "r"], [1008, "X", "r"]];
   for (const gr of o.groups) {
@@ -4571,9 +4572,11 @@ function relayBoard(rel){ const xs = rngReview.filter(x => x.rel === rel), rows 
 }
 const dateLabel = days => { const d = [...days].sort(), f = x => new Date(x + "T00:00:00");
   if (d.length === 1) return fmtDate(d[0]);
-  const same = d.every(x => x.slice(0, 7) === d[0].slice(0, 7)), y = d[0].slice(0, 4);
-  return same ? d.map(x => String(f(x).getDate())).join(", ") + " " + f(d[0]).toLocaleDateString(undefined, {month: "short"}) + " " + y
-              : d.map(x => f(x).toLocaleDateString(undefined, {day: "numeric", month: "short"})).join(", ") + " " + d[d.length - 1].slice(0, 4); };
+  const th = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"), mon = x => f(x).toLocaleDateString("en-GB", {month: "long"});
+  const and = a => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0];   // 24th and 25th · 24th, 25th and 26th
+  const same = d.every(x => x.slice(0, 7) === d[0].slice(0, 7)), y = d[d.length - 1].slice(0, 4);
+  return same ? and(d.map(x => th(f(x).getDate()))) + " " + mon(d[0]) + " " + y
+              : and(d.map(x => th(f(x).getDate()) + " " + mon(x))) + " " + y; };
 function datesBoard(days, matchOnly){   // several range days together (a match fired over 2 days): each shooter once, with his best; Slow and Military Rapid ranked separately
   const set = new Set(days), xs = rngReview.filter(x => set.has(rngDate(x.j.d)) && (!matchOnly || (x.j.k || "Match") === "Match")), rows = boardRows(xs), best = new Map();
   for (const q of rows) { const k = (normId(q.id) || q.n) + "|" + (q.ev === "prone" ? "prone" : "3p"); if (!best.has(k) || best.get(k).tot < q.tot || (best.get(k).tot === q.tot && best.get(k).x < q.x)) best.set(k, q); }
